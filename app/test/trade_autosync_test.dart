@@ -119,6 +119,51 @@ void main() {
     expect(await db.select(db.factTrades).get(), hasLength(1));
   });
 
+  test('启动自动同步（v1.0.2）：有变化就走「同步行情并计算」整条管线；同一收盘日只自动试一次', () async {
+    final tmp = Directory.systemTemp.createTempSync('grid_trade_app_startup_');
+    addTearDown(() {
+      try {
+        tmp.deleteSync(recursive: true);
+      } catch (_) {}
+    });
+    final dir = '${tmp.path}${Platform.pathSeparator}交割单';
+    Directory(dir).createSync();
+    File('$dir${Platform.pathSeparator}20261223 交割单.xls').writeAsBytesSync(_stmt());
+
+    final db = AppDatabase.memory();
+    addTearDown(db.close);
+    final c = AppController(db);
+    await c.saveAutoSyncSettings(TradeAutoSyncSettings(enabled: true, excelPath: '', brokerDir: dir));
+    final jobs = <String>[];
+    c.debugJobOverride = (kind, full) async {
+      jobs.add(kind);
+      return 'job:$kind';
+    };
+
+    // 第一次启动：指纹还没记录过 → 直接走「刷流水 → 日历 → 行情 → 计算」的整条管线
+    expect(await c.runStartupAutoSync(), isTrue);
+    expect(jobs, ['syncAndCalc'], reason: '不再只刷流水就停：交易日历与行情由同一条管线带起来');
+    expect(await db.select(db.factTrades).get(), hasLength(1));
+
+    // 第二次启动：流水没变、数据仍落后（内存库没行情），但本收盘日已经自动试过 → 不再重跑
+    jobs.clear();
+    expect(await c.runStartupAutoSync(), isFalse);
+    expect(jobs, isEmpty);
+
+    // 换一个收盘日（把上次尝试时间改成很久以前）→ 落后时会自动再跑一次
+    await db.customStatement(
+        "INSERT INTO app_meta (key, value) VALUES ('auto_sync.market_attempt_at', '2020-01-01T00:00:00.000Z') "
+        'ON CONFLICT(key) DO UPDATE SET value = excluded.value');
+    expect(await c.runStartupAutoSync(), isTrue);
+    expect(jobs, ['syncAndCalc']);
+
+    // 关掉自动同步开关 → 什么都不做
+    await c.saveAutoSyncSettings(TradeAutoSyncSettings(enabled: false, excelPath: '', brokerDir: dir));
+    jobs.clear();
+    expect(await c.runStartupAutoSync(), isFalse);
+    expect(jobs, isEmpty);
+  });
+
   testWidgets('数据管理页：同步流水区可改路径与忽略代码并保存，重启后读回同一套设置', (tester) async {
     tester.view.physicalSize = const Size(1400, 2600);
     tester.view.devicePixelRatio = 1.0;

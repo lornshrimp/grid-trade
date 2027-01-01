@@ -236,15 +236,14 @@ class _DashboardPageState extends State<DashboardPage> {
       );
       final table = ExportTable(
         sheetName: '当日决策',
-        headers: const ['代码', '名称', '投资金额', '可用投资金额', '可用持仓', '每涨', '每跌', '买入量', '卖出量', '建底仓', '建底仓量', '调整网格'],
-        rows: [
-          for (final d in rows)
-            [
-              d.code, d.name, d.dec.investAmount, d.dec.availableInvestAmount, d.dec.availablePosition,
-              d.dec.upStep, d.dec.downStep, d.dec.buyOrderQty, d.dec.sellOrderQty,
-              d.dec.buildBaseFlag ? '是' : '否', d.dec.buildBaseQty, d.dec.adjustFlag ? '是' : '否',
-            ],
+        headers: const [
+          '代码', '名称', '投资金额', '可用投资金额', '可用持仓', '每涨', '每跌', '买入量', '卖出量',
+          '建底仓', '建底仓量', '建底仓金额',
+          // v1.0.2：建底仓三档（低 / 中 / 高）各档价格与数量，对齐 PBIX「建底仓计算过程」
+          '低档价', '低档量', '中档价', '中档量', '高档价', '高档量',
+          '调整网格',
         ],
+        rows: [for (final d in rows) _decisionExportRow(d)],
       );
       final res = await widget.controller.exporter.export(format: ExportFormat.xlsx, baseName: '决策台_${data.date}', meta: meta, table: table);
       await ExportService.revealInExplorer(res.path);
@@ -252,6 +251,20 @@ class _DashboardPageState extends State<DashboardPage> {
     } catch (e) {
       if (mounted) showTopToast(context, '导出失败：${fmtError(e)}', isError: true);
     }
+  }
+
+  /// 一行导出数据（列序与 [_exportDecisions] 的 `headers` 一一对应）。
+  List<Object?> _decisionExportRow(DecisionView d) {
+    final dp = _payload(d.dec.payloadJson);
+    return <Object?>[
+      d.code, d.name, d.dec.investAmount, d.dec.availableInvestAmount, d.dec.availablePosition,
+      d.dec.upStep, d.dec.downStep, d.dec.buyOrderQty, d.dec.sellOrderQty,
+      d.dec.buildBaseFlag ? '是' : '否', d.dec.buildBaseQty, d.dec.buildBaseAmount,
+      _d(dp['downBasePositionPrice']), _d(dp['downBuildQty']),
+      _d(dp['basePositionPrice']), d.dec.buildBaseQty,
+      _d(dp['upBasePositionPrice']), _d(dp['upBuildQty']),
+      d.dec.adjustFlag ? '是' : '否',
+    ];
   }
 
   @override
@@ -793,20 +806,139 @@ class _DashboardPageState extends State<DashboardPage> {
             '${missingCount > 0 ? ' · ${data.date} 尚未更新 $missingCount 只' : ''}）；点击行（“操作”列除外）查看阈值与决策明细。',
             style: tt.bodySmall,
           ),
+          const SizedBox(height: 20),
+          _buildBasePositionTable(context, data, filtered),
         ],
       ),
     );
   }
 
+  /// 建底仓三档表（低 / 中 / 高）—— 对齐原 Power BI「建底仓计算过程」页（见 docs/01 §5.7）。
+  ///
+  /// 建底仓分三档下单：低档 = 下浮建底仓价（取 1 年最低价与中档的较低者）、中档 = 建底仓基准价、
+  /// 高档 = 上浮建底仓价；每档各有自己的价格与数量。数值由计算阶段写进决策 payload
+  /// （downBasePositionPrice / basePositionPrice / upBasePositionPrice 与 downBuildQty / buildBaseQty / upBuildQty），
+  /// 这里只负责展示；只有「建底仓 = 是」的标的有值。筛选（只看需调整/建底仓、搜索）对这张表同样生效。
+  Widget _buildBasePositionTable(BuildContext context, _DashData data, List<DecisionView> filtered) {
+    final tt = Theme.of(context).textTheme;
+    final cs = Theme.of(context).colorScheme;
+    final rows = [
+      for (final d in filtered)
+        if (d.dec.buildBaseFlag) d,
+    ];
+    final muted = tt.bodySmall?.copyWith(color: cs.onSurfaceVariant);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Text('建底仓三档（低 / 中 / 高）', style: tt.titleMedium),
+            const SizedBox(width: 8),
+            Padding(
+              padding: const EdgeInsets.only(bottom: 2),
+              child: Text('${rows.length} 只', style: muted),
+            ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        Text(
+          '低档 = 下浮建底仓价（1 年最低价与中档取较低者）· 中档 = 建底仓基准价 · 高档 = 上浮建底仓价；'
+          '每档各自的价格与数量按原 PBIX 公式计算，金额合计 = 三档「价 × 量」之和。',
+          style: muted,
+        ),
+        const SizedBox(height: 8),
+        Card(
+          child: SizedBox(
+            width: double.infinity,
+            child: rows.isEmpty
+                ? Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Text(
+                      _onlyAction || _query.trim().isNotEmpty
+                          ? '当前筛选条件下没有需要建底仓的标的（清空搜索 / 关闭筛选可看全部）。'
+                          : '所选交易日没有标的触发建底仓（条件：最近投入成本 < 投资金额 × 0.67 ÷ 2，即仓位很轻、价格已到建底仓价）。',
+                      style: tt.bodyMedium,
+                    ),
+                  )
+                : SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: DataTable(
+                      key: const Key('base-position-table'),
+                      headingRowHeight: 44,
+                      dataRowMinHeight: 38,
+                      dataRowMaxHeight: 44,
+                      columnSpacing: 18,
+                      columns: const [
+                        DataColumn(label: Text('代码')),
+                        DataColumn(label: Text('名称')),
+                        DataColumn(label: Text('低档·下浮价'), numeric: true),
+                        DataColumn(label: Text('低档·量'), numeric: true),
+                        DataColumn(label: Text('中档·基准价'), numeric: true),
+                        DataColumn(label: Text('中档·量'), numeric: true),
+                        DataColumn(label: Text('高档·上浮价'), numeric: true),
+                        DataColumn(label: Text('高档·量'), numeric: true),
+                        DataColumn(label: Text('建底仓金额合计'), numeric: true),
+                      ],
+                      rows: [
+                        for (final d in rows) _basePositionRow(context, d, data.thresholds[d.code]),
+                      ],
+                    ),
+                  ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  DataRow _basePositionRow(BuildContext context, DecisionView d, FactThresholdDailyData? thr) {
+    final dp = _payload(d.dec.payloadJson);
+    return DataRow(
+      onSelectChanged: (_) => _showDetail(context, d, thr),
+      cells: [
+        DataCell(Text(d.code)),
+        DataCell(Text(d.name)),
+        DataCell(Text(fmtPrice(_d(dp['downBasePositionPrice'])))),
+        DataCell(Text(fmtQty(_d(dp['downBuildQty'])))),
+        DataCell(Text(fmtPrice(_d(dp['basePositionPrice'])))),
+        DataCell(Text(fmtQty(d.dec.buildBaseQty))),
+        DataCell(Text(fmtPrice(_d(dp['upBasePositionPrice'])))),
+        DataCell(Text(fmtQty(_d(dp['upBuildQty'])))),
+        DataCell(Text(fmtMoney(d.dec.buildBaseAmount))),
+      ],
+    );
+  }
+
+  /// 标签列：横向并排的紧凑徽标（v1.0.2）。
+  ///
+  /// 原来用两个 Material Chip 放在 Wrap 里：列宽一窄就摞成两行，而表格行高上限 44 会把第二行裁掉，
+  /// 于是「需调整」「建底仓」叠在一起被遮挡。改为自绘小胶囊（单行约 20 高、不换行），
+  /// 两个标签并排显示；都没有时显示「—」不留空白。
   Widget _tags(FactDecisionDailyData dec) {
-    final chips = <Widget>[];
-    if (dec.adjustFlag) {
-      chips.add(const Chip(label: Text('需调整', style: TextStyle(fontSize: 11)), visualDensity: VisualDensity.compact, padding: EdgeInsets.zero));
+    final cs = Theme.of(context).colorScheme;
+    final items = <(String, Color, Color)>[
+      if (dec.adjustFlag) ('需调整', StatusColors.watchBg, StatusColors.watchFg),
+      if (dec.buildBaseFlag) ('建底仓', cs.primaryContainer, cs.onPrimaryContainer),
+    ];
+    if (items.isEmpty) {
+      return Text('—', style: TextStyle(color: cs.onSurfaceVariant));
     }
-    if (dec.buildBaseFlag) {
-      chips.add(const Chip(label: Text('建底仓', style: TextStyle(fontSize: 11)), visualDensity: VisualDensity.compact, padding: EdgeInsets.zero));
-    }
-    return Wrap(spacing: 4, children: chips);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (var i = 0; i < items.length; i++) ...[
+          if (i > 0) const SizedBox(width: 4),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            decoration: BoxDecoration(color: items[i].$2, borderRadius: BorderRadius.circular(6)),
+            child: Text(
+              items[i].$1,
+              style: TextStyle(fontSize: 11, height: 1.2, fontWeight: FontWeight.w500, color: items[i].$3),
+            ),
+          ),
+        ],
+      ],
+    );
   }
 
   void _showDetail(BuildContext context, DecisionView d, FactThresholdDailyData? thr) {
@@ -838,6 +970,12 @@ class _DashboardPageState extends State<DashboardPage> {
       DecisionTone.none => Icons.check_circle_outline,
     };
     final orderLine = sum.orderLine;
+    // 建底仓三档（低 / 中 / 高）各一行：价格 × 数量 ≈ 金额（缺任一则为「—」）。
+    String tier(double? price, double? qty) {
+      if (price == null || qty == null || qty == 0) return '—';
+      return '${fmtPrice(price)} × ${fmtQty(qty)} 股 ≈ ${fmtMoney(price * qty)}';
+    }
+
     final detailRows = <(String, String)>[
       ('类型 / 方式', '${d.investType} / ${d.investWay}'),
       ('收盘价', fmtPrice(close)),
@@ -857,9 +995,10 @@ class _DashboardPageState extends State<DashboardPage> {
       ('卖出委托量', fmtQty(dec.sellOrderQty)),
       ('需调整', dec.adjustFlag ? '是' : '否'),
       ('建底仓', dec.buildBaseFlag ? '是' : '否'),
-      ('建底仓量 / 金额', '${fmtQty(dec.buildBaseQty)} / ${fmtMoney(dec.buildBaseAmount)}'),
-      ('建底仓价（上/基/下）', '${fmtPrice(_d(dp['upBasePositionPrice']))} / ${fmtPrice(basePrice)} / ${fmtPrice(_d(dp['downBasePositionPrice']))}'),
-      ('建底仓量（上/下）', '${fmtQty(_d(dp['upBuildQty']))} / ${fmtQty(_d(dp['downBuildQty']))}'),
+      ('建底仓 · 低档（下浮）', tier(_d(dp['downBasePositionPrice']), _d(dp['downBuildQty']))),
+      ('建底仓 · 中档（基准）', tier(basePrice, dec.buildBaseQty)),
+      ('建底仓 · 高档（上浮）', tier(_d(dp['upBasePositionPrice']), _d(dp['upBuildQty']))),
+      ('建底仓金额合计', dec.buildBaseAmount == null ? '—' : fmtMoney(dec.buildBaseAmount)),
       ('— 阈值 —', ''),
       ('最新计算股指低估比例 V', fmtPct(thr?.undervalueRatio)),
       ('含价格低估比例 U', fmtPct(thr?.priceAdjUndervalue)),

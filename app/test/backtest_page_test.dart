@@ -6,10 +6,14 @@ import 'package:grid_trade_app/src/pages/backtest_page.dart';
 
 void main() {
   testWidgets('回测页：配置项、开始按钮、历史区域与空结果提示', (tester) async {
+    // 带 AppBar 后可用高度变少，把测试窗口开高一点，让「运行历史」也在首屏渲染范围内。
+    tester.view.physicalSize = const Size(1400, 1400);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
     final db = AppDatabase.memory();
     addTearDown(db.close);
     final c = AppController(db);
-    await tester.pumpWidget(MaterialApp(home: Scaffold(body: BacktestPage(controller: c))));
+    await tester.pumpWidget(MaterialApp(home: BacktestPage(controller: c)));
     await tester.pumpAndSettle();
     expect(find.text('回测配置'), findsOneWidget);
     expect(find.text('开始日期（YYYY-MM-DD）'), findsOneWidget);
@@ -30,13 +34,44 @@ void main() {
     final db = AppDatabase.memory();
     addTearDown(db.close);
     final c = AppController(db);
-    await tester.pumpWidget(MaterialApp(home: Scaffold(body: BacktestPage(controller: c))));
+    await tester.pumpWidget(MaterialApp(home: BacktestPage(controller: c)));
     await tester.pumpAndSettle();
 
     expect(find.text('配置'), findsOneWidget);
     expect(find.text('结果'), findsOneWidget);
     // 底部固定操作栏内的主按钮始终可见（窄屏不再溢出、不再被标的列表挤走）
     expect(find.descendant(of: find.byKey(const Key('backtest-pinned-bar')), matching: find.text('开始回测')), findsOneWidget);
+  });
+
+  testWidgets('回测页：作为二级页推进来时带返回入口（返回箭头 + 「返回主界面」），点了能回到主界面', (tester) async {
+    final db = AppDatabase.memory();
+    addTearDown(db.close);
+    final c = AppController(db);
+    await tester.pumpWidget(MaterialApp(
+      home: Builder(
+        builder: (ctx) => Scaffold(
+          body: Center(
+            child: TextButton(
+              onPressed: () => Navigator.of(ctx).push(MaterialPageRoute(builder: (_) => BacktestPage(controller: c))),
+              child: const Text('去回测'),
+            ),
+          ),
+        ),
+      ),
+    ));
+    await tester.tap(find.text('去回测'));
+    await tester.pumpAndSettle();
+
+    // 标题栏 + 系统返回箭头 + 写明的「返回主界面」
+    expect(find.byType(AppBar), findsOneWidget);
+    expect(find.text('回测'), findsOneWidget);
+    expect(find.byType(BackButton), findsOneWidget);
+    expect(find.byKey(const Key('backtest-back')), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('backtest-back')));
+    await tester.pumpAndSettle();
+    expect(find.text('去回测'), findsOneWidget, reason: '回到推进来的页面（主界面）');
+    expect(find.byType(AppBar), findsNothing);
   });
 
   testWidgets('回测页：字段级校验给出红字，非法值不提交', (tester) async {
@@ -47,7 +82,7 @@ void main() {
     final db = AppDatabase.memory();
     addTearDown(db.close);
     final c = AppController(db);
-    await tester.pumpWidget(MaterialApp(home: Scaffold(body: BacktestPage(controller: c))));
+    await tester.pumpWidget(MaterialApp(home: BacktestPage(controller: c)));
     await tester.pumpAndSettle();
 
     await tester.enterText(

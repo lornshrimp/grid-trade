@@ -338,3 +338,67 @@
 - 当前决定：默认按建议执行。
 - 状态：默认采用（待真人复核）
 - 影响范围与修改点：`app/lib/main.dart`（`_onKeyEvent` / `_ctrlDown` / `_ctrlDigitPages` / `_ctrlDigitKeys` / `_ctrlNumpadKeys` / `CallbackShortcuts` 兜底）、`app/test/navigation_test.dart`、`docs/07` §26.6。
+
+## DEC-021 数据体检两处误报的判定口径：失败看「是否已恢复」、日历看「收盘后是否校验过」
+
+- 日期：2027-01-01
+- 阶段：产品 / 技术（v1.0.2 人工试用反馈 ①）
+- 来源：用户口述（「只要最新一次同步成功了就不应该显示感叹号要求处理」「今天本来就不是开市的日子，显示需补齐交易日历不对」）
+- 需要决定什么：① 「近 7 天有同步失败」何时才算待处理；② 「交易日历不完整」按什么基准判。
+- 为什么需要拍板：原逻辑只看「近 7 天窗口里有没有 `ok=0`」「`日历最新 < 今天`」，会把已经恢复的失败和正常休市日当成待处理，页面长期挂着一个治不了的黄灯。
+- 备选方案：
+  - A（采用）：失败按 `(kind, target)` 分组：同组之后出现 `ok=1` → 已恢复，不报；属于行情类（`quote` / `qfq_refresh`）且目标代码已不在当前同步范围（追踪标的 ∪ 绑定指数，即被列入「忽略的证券代码」且未手动添加）→ 不再取行情，不报；其余未恢复的仍报 warn。日历：新增 `lastSettledBoundary(now)` = 最近一个已收盘工作日的 15:30（已过 15:30 取当天，否则前一天；周六日回退周五），比较 `sync_logs` 里 `kind='calendar' AND ok=1` 的最大 `started_at` 是否晚于该边界 —— 晚于即「已校验」（休市日同步回来日历自然不变，也算校验过）；不晚于才报 warn，文案改成「X 收盘后还没校验过交易日历」。行情/决策日期落在日历缺失的日期上仍报 warn。
+  - B. 只把「最新一次同步成功」当整体判据：太粗 —— calendar 成功会把 quote 失败一并掩盖。
+  - C. 交易日历改判「日历最新 ≥ 最近一个工作日」：节假日（如元旦）仍会误报，且会用工作日而不是真实开市日去要求日历。
+- 我的建议（默认执行）：A。
+- 当前决定：默认按建议执行。
+- 状态：默认采用（待评估）
+- 影响范围与修改点：`packages/data/lib/src/health/health_queries.dart`（`lastSettledBoundary`、`_quoteSyncScope`、`_syncFailures`、`_calendarIncomplete`）、`packages/data/test/health_queries_test.dart`（+9 例，并给「全部健康」补一条 calendar 成功日志）。
+
+## DEC-022 建底仓三档（低 / 中 / 高）以独立表格展示在「决策 → 明细」主表下方
+
+- 日期：2027-01-01
+- 阶段：产品 / 体验（v1.0.2 人工试用反馈 ②）
+- 来源：用户对照原 Power BI 公式提出「建底仓分了三档，低 / 中 / 高 各自的价格与数量，目前没有」
+- 需要决定什么：三档数据放哪、哪些标的进表、原主表与详情弹窗怎么改、导出是否同步。
+- 为什么需要拍板：数据在 `core_calc/decision.dart` 与 `fact_decision_daily.payload_json` 里已经算好，只是没展示；展示位置有「拆主表列」「独立表」「只进详情弹窗」三种做法，且用户要的是「一个表格」。
+- 备选方案：
+  - A（采用）：决策 → 明细主表下方新增独立卡片「建底仓三档（低 / 中 / 高）」（`Key('base-position-table')`），固定列：代码 / 名称 / 低档·下浮价 / 低档·量 / 中档·基准价 / 中档·量 / 高档·上浮价 / 高档·量 / 建底仓金额合计；只列「建底仓 = 是」的标的（与 PBIX「建底仓计算过程」口径一致），搜索框与「只看需调整 / 建底仓」筛选共享；行可点开详情弹窗，弹窗「数字明细」里三档逐行「价 × 量 ≈ 金额」+ 合计；导出 xlsx 表头补齐三档价量与合计。
+  - B. 把三档塞进主表列：主表已有 9 列，再加 7 列在 1280 宽屏也摆不下。
+  - C. 只在详情弹窗展示：用户明确要「一个表格」对照看。
+- 我的建议（默认执行）：A。
+- 当前决定：默认按建议执行。
+- 状态：默认采用（待评估）
+- 影响范围与修改点：`app/lib/src/pages/dashboard_page.dart`（`_buildBasePositionTable` / `_basePositionRow` / `_showDetail` 的 `tier()` / `_exportDecisions` 表头与 `_decisionExportRow`）、新建 `app/test/decision_detail_page_test.dart`（3 例）。
+
+## DEC-023 启动自动同步扩为「流水 → 日历 → 行情 → 计算」整条管线，同一已收盘工作日最多自动试一次
+
+- 日期：2027-01-01
+- 阶段：产品 / 技术（v1.0.2 人工试用反馈 ④）
+- 来源：用户反馈「启动时自动同步了交易流水，但不同步交易日历和行情，还要手动点更新行情」
+- 需要决定什么：启动自动检查在「流水指纹未变」时要不要继续跑行情与计算；跑的话一天跑几次、失败了怎么办。
+- 为什么需要拍板：启动即跑全管线会拖慢启动并触发网络请求，但只刷流水会让「已是最新」的假象留在首屏。
+- 备选方案：
+  - A（采用）：启动后 3 秒 `_autoSyncTick` → `runStartupAutoSync()`：流水指纹变了 → 直接 `syncAndCalc()`（先刷流水，再日历 → 行情 → 计算，和手动「同步行情并计算」同一管线）；指纹没变但 `HealthQueries.check()` 的 `quote_missing / calendar_incomplete / calc_stale` 任一非 ok → 也跑一次 `syncAndCalc()`；每次尝试前写 `app_meta['auto_sync.market_attempt_at']`，同一已收盘工作日（`lastSettledBoundary(now)`）最多自动尝试一次（失败留给用户手动重试，不反复拖慢启动）；无追踪标的 / 有任务在跑 / 开关关闭时不跑。
+  - B. 启动不自动跑，改为首屏常驻提示条引导手动同步：用户明确不想多点一次。
+  - C. 每次启动都无条件全量同步：网络慢或离线时每次启动都要等一轮超时。
+- 我的建议（默认执行）：A。
+- 当前决定：默认按建议执行。
+- 状态：默认采用（待评估）
+- 影响范围与修改点：`app/lib/src/app_controller.dart`（`_kAutoMarketAttemptMeta`、`runStartupAutoSync`、`_marketDataBehind`、`_autoSyncTick`）、`app/test/trade_autosync_test.dart`（新增 1 例）。
+
+## DEC-024 回测页包进 `Scaffold`：标题栏给返回箭头 + 「返回主界面」按钮，配色随主题
+
+- 日期：2027-01-01
+- 阶段：体验（v1.0.2 人工试用反馈 ⑤）
+- 来源：用户反馈「点回测进去后没有返回按钮，配色也和主界面不一致」
+- 需要决定什么：返回入口做成什么形态；配色不一致的原因是页面没吃到主题还是颜色被写死。
+- 为什么需要拍板：回测页是从「更多」push 进来的二级路由，之前直接返回内容，既没有 `Scaffold`/`AppBar` 也拿不到主题 surface 底色；另外两处硬编码灰色。
+- 备选方案：
+  - A（采用）：`build()` 外层包 `Scaffold(appBar: AppBar(title: '回测', actions: [返回主界面按钮 (Key('backtest-back'))]))`：左上角系统返回箭头（`canPop` 时出现）+ 右上角写明「返回主界面」的按钮，两个入口都调 `maybePop()`；`_kpi()` 与空态图标改读 `ColorScheme` / `TextTheme`（`onSurfaceVariant` / `titleMedium`）。
+  - B. 只加系统返回箭头不加文字按钮：窄屏/平板不容易发现，用户已经找不到过一次。
+  - C. 把回测改成一级导航页：与 v1.0「导航 9→6」的决策冲突。
+- 我的建议（默认执行）：A。
+- 当前决定：默认按建议执行。
+- 状态：默认采用（待评估）
+- 影响范围与修改点：`app/lib/src/pages/backtest_page.dart`、`app/test/backtest_page_test.dart`（`home` 改法、首例加窗口尺寸、新增 1 例返回入口）。

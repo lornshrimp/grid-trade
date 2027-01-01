@@ -1033,6 +1033,10 @@ class AppController extends ChangeNotifier {
   /// 启动后首轮检查的延迟（让首页先完成首次加载）。
   static const Duration kAutoSyncFirstDelay = Duration(seconds: 3);
 
+  /// 启动自动同步里「日历 / 行情 / 计算」这一段最近一次自动尝试的时间（UTC ISO，app_meta）：
+  /// 同一已收盘工作日只自动试一次，避免失败后每次开窗重跑几十秒。
+  static const String _kAutoMarketAttemptMeta = 'auto_sync.market_attempt_at';
+
   /// 仅测试用：替换 [_runJob] 的后台任务实现（如断言 syncAndCalc 先刷了流水，又不真连行情接口）。
   @visibleForTesting
   Future<String> Function(String kind, bool full)? debugJobOverride;
@@ -1085,20 +1089,54 @@ class AppController extends ChangeNotifier {
     _autoSyncKick = Timer(kAutoSyncFirstDelay, () => _autoSyncTick());
   }
 
-  /// 启动时的一次检查：先比对指纹（只 stat 不读文件），未变直接返回；有变化才真正同步。
-  /// 正忙（导入 / 行情同步 / 计算 / 回测中）时让路，交给用户手动点刷新；异常静默。
+  /// 启动时的一次检查（v1.0.2：不只刷交易流水；数据落后到最近收盘日时把交易日历 / 行情 / 计算一起补上）。
+  ///
+  /// 1. 交易流水指纹变了 → 直接走「同步行情并计算」整条管线（内部先刷流水，与手动按钮同一条路）；
+  /// 2. 指纹没变 → 体检里「行情完整性 / 交易日历 / 计算结果」有落后时，自动跑一次同一条管线；
+  /// 3. 同一「已收盘工作日」（[lastSettledBoundary]：本地 15:30，周末回退到周五）最多自动尝试一次 ——
+  ///    失败了不反复重跑拖慢启动，留给用户手动重试（手动按钮不看这个标记）。
+  ///
+  /// 正忙（导入 / 同步 / 计算 / 回测中）时让路；没有任何追踪标的（还没导入流水、正在首次向导）时不跑。
+  /// 返回 true 表示本次触发了同步。异常由 [_autoSyncTick] 静默吞掉，不打断界面。
+  @visibleForTesting
+  Future<bool> runStartupAutoSync() async {
+    if (busy) return false;
+    final s = await loadAutoSyncSettings();
+    if (!s.enabled) return false;
+    if (busy) return false;
+    final fp = await autoSync.fingerprintFor(s);
+    final st = await autoSync.loadState();
+    final tradesChanged = !(st.fingerprint != null && st.fingerprint!.isNotEmpty && st.fingerprint == fp);
+    if (!tradesChanged) {
+      if (!await _marketDataBehind()) return false;
+      final tried = DateTime.tryParse(await _metaGet(_kAutoMarketAttemptMeta) ?? '');
+      final boundary = lastSettledBoundary(DateTime.now()).toUtc();
+      if (tried != null && !tried.toUtc().isBefore(boundary)) return false;
+    }
+    if (busy) return false; // 判定期间可能已有其它动作开始
+    await _metaSet(_kAutoMarketAttemptMeta, DateTime.now().toUtc().toIso8601String());
+    await syncAndCalc();
+    return true;
+  }
+
+  /// 数据是否落后到需要同步：体检的「行情完整性 / 交易日历 / 计算结果」任一不是 ok 即算落后。
+  /// 没有任何追踪标的（还没导入流水、也没手动添加）时一律返回 false —— 没东西可同步。
+  Future<bool> _marketDataBehind() async {
+    if ((await tracking.trackedCodes()).isEmpty) return false;
+    final r = await health.check();
+    for (final it in r.items) {
+      if (it.key != 'quote_missing' && it.key != 'calendar_incomplete' && it.key != 'calc_stale') continue;
+      if (it.level != HealthLevel.ok) return true;
+    }
+    return false;
+  }
+
+  /// 启动时的一次检查：异常静默（手动「立即同步并计算」会显示原因）。
   Future<void> _autoSyncTick() async {
-    if (busy) return;
     try {
-      final s = await loadAutoSyncSettings();
-      if (!s.enabled) return;
-      final fp = await autoSync.fingerprintFor(s);
-      final st = await autoSync.loadState();
-      if (st.fingerprint != null && st.fingerprint!.isNotEmpty && st.fingerprint == fp) return;
-      if (busy) return; // 比对期间可能已有其它动作开始
-      await autoSyncTrades(force: false);
+      await runStartupAutoSync();
     } catch (_) {
-      // 启动检查失败不打断界面；手动「立即检查并同步」会显示原因
+      // 启动检查失败不打断界面；手动「立即同步并计算」会显示原因
     }
   }
 

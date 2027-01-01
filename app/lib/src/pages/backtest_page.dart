@@ -410,41 +410,66 @@ class _BacktestPageState extends State<BacktestPage> {
   @override
   Widget build(BuildContext context) {
     final tt = Theme.of(context).textTheme;
+    final canPop = Navigator.of(context).canPop();
+    // v1.0.2：回测页原来直接返回内容、没有 Scaffold —— 从「更多」推进来时没有返回按钮，
+    // 拿不到主题的 surface 底色（看起来像另一套配色）。现在补上 Scaffold + AppBar：
+    // 左上角是系统返回箭头，右上角再给一个写明「返回主界面」的按钮，两个入口都能回主界面。
+    final Widget body;
     if (_loadError != null) {
-      return Center(child: Text('加载失败：$_loadError'));
-    }
-    if (!_ready) return const Center(child: CircularProgressIndicator());
-    return LayoutBuilder(
-      builder: (context, cons) {
-        // 宽屏：左配置 + 右结果；窄屏（<700）：配置/结果两段切换，配置底部固定「开始回测」。
-        if (cons.maxWidth >= 700) {
-          return Row(
+      body = Center(child: Text('加载失败：$_loadError'));
+    } else if (!_ready) {
+      body = const Center(child: CircularProgressIndicator());
+    } else {
+      body = LayoutBuilder(
+        builder: (context, cons) {
+          // 宽屏：左配置 + 右结果；窄屏（<700）：配置/结果两段切换，配置底部固定「开始回测」。
+          if (cons.maxWidth >= 700) {
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SizedBox(width: 330, child: _configPane(tt)),
+                const VerticalDivider(width: 1),
+                Expanded(child: _buildResult(tt)),
+              ],
+            );
+          }
+          return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              SizedBox(width: 330, child: _configPane(tt)),
-              const VerticalDivider(width: 1),
-              Expanded(child: _buildResult(tt)),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 10, 14, 4),
+                child: SegmentedButton<int>(
+                  segments: const [
+                    ButtonSegment(value: 0, label: Text('配置'), icon: Icon(Icons.tune, size: 16)),
+                    ButtonSegment(value: 1, label: Text('结果'), icon: Icon(Icons.insights, size: 16)),
+                  ],
+                  selected: {_narrowTab},
+                  onSelectionChanged: (s) => setState(() => _narrowTab = s.first),
+                ),
+              ),
+              Expanded(child: _narrowTab == 0 ? _configPane(tt) : _buildResult(tt)),
             ],
           );
-        }
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
+        },
+      );
+    }
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('回测'),
+        actions: [
+          if (canPop)
             Padding(
-              padding: const EdgeInsets.fromLTRB(14, 10, 14, 4),
-              child: SegmentedButton<int>(
-                segments: const [
-                  ButtonSegment(value: 0, label: Text('配置'), icon: Icon(Icons.tune, size: 16)),
-                  ButtonSegment(value: 1, label: Text('结果'), icon: Icon(Icons.insights, size: 16)),
-                ],
-                selected: {_narrowTab},
-                onSelectionChanged: (s) => setState(() => _narrowTab = s.first),
+              padding: const EdgeInsets.only(right: 8),
+              child: TextButton.icon(
+                key: const Key('backtest-back'),
+                onPressed: () => Navigator.of(context).maybePop(),
+                icon: const Icon(Icons.arrow_back, size: 18),
+                label: const Text('返回主界面'),
               ),
             ),
-            Expanded(child: _narrowTab == 0 ? _configPane(tt) : _buildResult(tt)),
-          ],
-        );
-      },
+        ],
+      ),
+      body: body,
     );
   }
 
@@ -769,19 +794,25 @@ class _BacktestPageState extends State<BacktestPage> {
     );
   }
 
-  Widget _kpi(String label, String value) => Card(        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(label, style: const TextStyle(fontSize: 11, color: Colors.grey)),
-              const SizedBox(height: 4),
-              Text(value, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-            ],
-          ),
+  Widget _kpi(String label, String value) {
+    // 颜色一律取主题（与主界面同源）：标签用 onSurfaceVariant，数值用 onSurface。
+    final tt = Theme.of(context).textTheme;
+    final cs = Theme.of(context).colorScheme;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(label, style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
+            const SizedBox(height: 4),
+            Text(value, style: tt.titleMedium?.copyWith(fontWeight: FontWeight.w600, color: cs.onSurface)),
+          ],
         ),
-      );
+      ),
+    );
+  }
 
   /// 指纹核对状态条：一致 / 已过期 / 无法核对，替代原来「请重新运行」的静态提示（UX-05）。
   Widget _fingerprintBanner(BacktestRunSummary s, TextTheme tt, ColorScheme cs) {
@@ -811,7 +842,7 @@ class _BacktestPageState extends State<BacktestPage> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.query_stats, size: 48, color: Colors.grey),
+            Icon(Icons.query_stats, size: 48, color: Theme.of(context).colorScheme.onSurfaceVariant.withValues(alpha: 0.5)),
             const SizedBox(height: 8),
             Text('在配置区设置区间与标的后点「开始回测」，或从运行历史打开一条记录', style: tt.bodyMedium),
           ],

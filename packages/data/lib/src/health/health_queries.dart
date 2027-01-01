@@ -7,7 +7,22 @@ import 'package:drift/drift.dart';
 
 import '../calc/tracking_service.dart';
 import '../database.dart';
+import '../market/market_sync.dart' show MarketSyncService;
 import '../security/sensitive_redactor.dart';
+
+/// 最近一个「已收盘的工作日」的收盘时刻（本地时间 15:30）：
+/// 今天已过 15:30 就是今天，否则是前一天；落在周六 / 周日时回退到周五。
+///
+/// 节假日无法在本地判定（要靠行情源返回的交易日）——所以「今天是不是开市」不在这里猜，
+/// 而是用「这个时刻之后有没有成功同步过交易日历」来表达：收过就是已校验，没收过才提醒去收一次。
+DateTime lastSettledBoundary(DateTime now) {
+  var b = DateTime(now.year, now.month, now.day, MarketSyncService.completeHour, MarketSyncService.completeMinute);
+  if (now.isBefore(b)) b = b.subtract(const Duration(days: 1));
+  while (b.weekday >= DateTime.saturday) {
+    b = b.subtract(const Duration(days: 1));
+  }
+  return b;
+}
 
 /// 体检项严重度；[ok] 表示该项通过。
 enum HealthLevel { ok, warn, error }
@@ -367,15 +382,37 @@ class HealthQueries {
     );
   }
 
+  /// 当前会去取行情的代码集合：追踪标的 ∪ 追踪标的绑定的指数（与后台同步的 targets 同口径）。
+  Future<Set<String>> _quoteSyncScope() async {
+    final out = <String>{...await _tracking.trackedCodes()};
+    final rows = await db.customSelect(
+      "SELECT DISTINCT index_code AS c FROM dim_instruments WHERE index_code IS NOT NULL AND TRIM(index_code) <> ''",
+      readsFrom: {db.dimInstruments},
+    ).get();
+    for (final r in rows) {
+      final c = r.data['c'];
+      if (c is String && c.isNotEmpty) out.add(c);
+    }
+    return out;
+  }
+
+  /// 近 7 天同步失败：只把「还没恢复」的失败算作待处理（用户口径：最新一次同步成功后就不该再标黄）。
+  ///
+  /// 一条失败算已恢复的两种情形：
+  /// 1. 同一 (kind, target) 在它之后有成功记录 —— 重试已成功；
+  /// 2. 属于「取行情 / 前复权刷新」，而该代码已不在当前同步范围（例如被列入
+  ///    「忽略的证券代码」的场外货币基金）—— 它不会再被同步，失败不再代表数据有问题。
+  ///
+  /// 其余（含其它同步类型的失败、当前仍在同步范围内的代码失败）继续报 warn。
   Future<HealthItem> _syncFailures(DateTime now) async {
     final since = now.subtract(const Duration(days: 7)).toUtc().toIso8601String();
-    final rows = await db.customSelect(
-      "SELECT COUNT(*) AS c, MAX(started_at) AS last FROM sync_logs WHERE ok = 0 AND kind <> 'qfq_alert' AND started_at >= ?",
+    final fails = await db.customSelect(
+      "SELECT kind, target, started_at FROM sync_logs WHERE ok = 0 AND kind <> 'qfq_alert' AND started_at >= ? "
+      'ORDER BY started_at DESC, id DESC',
       variables: [Variable<String>(since)],
       readsFrom: {db.syncLogs},
     ).get();
-    final n = (rows.isEmpty ? 0 : (rows.first.data['c'] as num?)?.toInt()) ?? 0;
-    if (n == 0) {
+    if (fails.isEmpty) {
       return const HealthItem(
         key: 'sync_failures',
         title: '近 7 天同步',
@@ -384,27 +421,56 @@ class HealthQueries {
         fix: HealthFix.none,
       );
     }
-    final last = await db.customSelect(
-      "SELECT kind, target, started_at FROM sync_logs WHERE ok = 0 AND kind <> 'qfq_alert' AND started_at >= ? ORDER BY started_at DESC LIMIT 1",
+    final okRows = await db.customSelect(
+      "SELECT kind, target, MAX(started_at) AS ok_at FROM sync_logs WHERE ok = 1 AND kind <> 'qfq_alert' AND started_at >= ? "
+      'GROUP BY kind, target',
       variables: [Variable<String>(since)],
       readsFrom: {db.syncLogs},
     ).get();
-    final kind = last.isEmpty ? null : last.first.data['kind'] as String?;
-    final target = last.isEmpty ? null : last.first.data['target'] as String?;
-    final when = last.isEmpty ? null : last.first.data['started_at'] as String?;
+    final okAt = <String, String>{};
+    for (final r in okRows) {
+      final t = r.data['ok_at'];
+      if (t is String) okAt['${r.data['kind']}|${r.data['target'] ?? ''}'] = t;
+    }
+    final scope = await _quoteSyncScope();
+    final unresolved = <({String kind, String? target, String at})>[];
+    for (final r in fails) {
+      final kind = '${r.data['kind']}';
+      final target = r.data['target'] as String?;
+      final at = '${r.data['started_at']}';
+      final ok = okAt['$kind|${target ?? ''}'];
+      if (ok != null && ok.compareTo(at) >= 0) continue;
+      final quoteLike = kind == 'quote' || kind == 'qfq_refresh';
+      if (quoteLike && (target == null || !scope.contains(target))) continue;
+      unresolved.add((kind: kind, target: target, at: at));
+    }
+    if (unresolved.isEmpty) {
+      return HealthItem(
+        key: 'sync_failures',
+        title: '近 7 天同步',
+        level: HealthLevel.ok,
+        message: '近 7 天同步正常（${fails.length} 次失败已由后续同步恢复，或该标的不再取行情）',
+        fix: HealthFix.none,
+      );
+    }
+    final head = unresolved.first;
     return HealthItem(
       key: 'sync_failures',
       title: '近 7 天同步',
       level: HealthLevel.warn,
-      message: '近 7 天有 $n 次同步失败',
+      message: '近 7 天有 ${unresolved.length} 次同步失败未恢复',
       fix: HealthFix.sync,
-      detail: when == null ? null : '最近一条：$when · ${kind ?? '未知类型'}${target == null ? '' : ' · $target'}',
+      detail: '最近一条：${head.at} · ${head.kind}${head.target == null ? '' : ' · ${head.target}'}',
     );
   }
 
   Future<HealthItem> _calendarIncomplete(DateTime now) async {
-    // 需求 2.1：行情里出现日历未标为交易日的日期，或最新行情日不在日历中；
-    // 另外把「日历只到今天之前」也作为提示（否则无法判断当天是否已收盘）。
+    // 需求 2.1：行情里出现日历未标为交易日的日期 → 日历与行情不一致，要补日历。
+    //
+    // 不再拿「日历最新日期 < 今天」判未补齐：dim_calendar 只存交易日，周末 / 节假日时
+    // 日历停在上一个交易日是正常状态（以前每到休市日就报「需补齐到今天」，属于误报）。
+    // 改为：最近一个已收盘工作日（[lastSettledBoundary]）之后有没有成功同步过交易日历 ——
+    // 收过就是已校验（休市日同步回来日历自然不变），没收过才提醒去收一次。
     final rows = await db.customSelect(
       '''SELECT q.date AS d, c.is_trading_day AS t FROM fact_quote_adj q
          LEFT JOIN dim_calendar c ON c.date = q.date
@@ -427,7 +493,6 @@ class HealthQueries {
       readsFrom: {db.dimCalendar},
     ).get();
     final calMax = calRows.isEmpty ? null : calRows.first.data['d'] as String?;
-    final today = _fmt(now);
     if (notTrading.isNotEmpty) {
       return HealthItem(
         key: 'calendar_incomplete',
@@ -438,13 +503,31 @@ class HealthQueries {
         detail: _shortList(notTrading),
       );
     }
-    if (calMax == null || calMax.compareTo(today) < 0) {
+    if (calMax == null || calMax.isEmpty) {
+      return const HealthItem(
+        key: 'calendar_incomplete',
+        title: '交易日历',
+        level: HealthLevel.warn,
+        message: '还没有交易日历，请先同步交易日历',
+        fix: HealthFix.calendar,
+      );
+    }
+    final boundary = lastSettledBoundary(now);
+    final syncRows = await db.customSelect(
+      "SELECT MAX(started_at) AS t FROM sync_logs WHERE kind = 'calendar' AND ok = 1",
+      readsFrom: {db.syncLogs},
+    ).get();
+    final raw = syncRows.isEmpty ? null : syncRows.first.data['t'];
+    final lastAt = raw is String ? DateTime.tryParse(raw)?.toLocal() : null;
+    if (lastAt == null || lastAt.isBefore(boundary)) {
+      final lastLabel = lastAt == null ? '从未同步过' : '上次 ${_fmt(lastAt)}';
       return HealthItem(
         key: 'calendar_incomplete',
         title: '交易日历',
         level: HealthLevel.warn,
-        message: '交易日历只到 ${calMax ?? '—'}，需补齐到 $today',
+        message: '${_fmt(boundary)} 收盘后还没校验过交易日历（日历最新 $calMax；$lastLabel）',
         fix: HealthFix.calendar,
+        detail: '点「补齐交易日历」同步一次即可：开市会补上新交易日，休市则日历不变。',
       );
     }
     return HealthItem(

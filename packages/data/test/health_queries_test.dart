@@ -34,6 +34,9 @@ void main() {
     await db.customStatement(
         "INSERT INTO fact_valuations (index_name, date, undervalue_ratio, source) VALUES ('沪深300', '2026-01-05', 0.5, 'manual')");
     await db.customStatement("INSERT INTO dim_calendar (date, is_trading_day) VALUES ('2026-01-10', 1)");
+    // 最近一个已收盘工作日（2026-01-09 周五）15:30 之后成功同步过交易日历
+    await db.customStatement(
+        "INSERT INTO sync_logs (kind, target, started_at, ok) VALUES ('calendar', '2019-05-01', '2026-01-10T00:00:00Z', 1)");
     for (final l in ['L4', 'L5', 'L6']) {
       await db.customStatement(
           "INSERT INTO calc_states (layer, last_date, status) VALUES ('$l', '2026-01-10', 'idle')");
@@ -163,5 +166,116 @@ void main() {
     expect(steps, isNot(contains(HealthFix.none)));
     // 顺序由常量决定，与枚举声明顺序无关
     expect(HealthReport.repairOrder, [HealthFix.calendar, HealthFix.sync, HealthFix.recalc]);
+  });
+
+  group('v1.0.2 误报修复：近 7 天同步失败只算未恢复的', () {
+    test('同一代码失败后同步成功 → 不再报「有 N 次失败」', () async {
+      await db.customStatement(
+          "INSERT INTO sync_logs (kind, target, started_at, ok) VALUES ('quote', '510300', '2026-01-09T10:00:00Z', 0)");
+      await db.customStatement(
+          "INSERT INTO sync_logs (kind, target, started_at, ok) VALUES ('quote', '510300', '2026-01-09T11:00:00Z', 1)");
+      final r = await q.check();
+      final it = r.items.firstWhere((i) => i.key == 'sync_failures');
+      expect(it.level, HealthLevel.ok);
+      expect(it.message, contains('已由后续同步恢复'));
+    });
+
+    test('失败代码已不在同步范围（如被忽略且未手动添加）→ 不再报失败', () async {
+      // 940018 有持仓但在忽略清单里、没被手动添加 → 不取行情，不会再重试
+      await db.customStatement(
+          "INSERT INTO fact_trades (code, date, trade_class, qty, price, amount, dedup_key) VALUES ('940018', '2026-01-05', '买入', 100, 1.0, -100, 'h940018')");
+      await TradeAutoSyncService(db).saveSettings(const TradeAutoSyncSettings(excludedCodes: {'940018'}));
+      await db.customStatement(
+          "INSERT INTO sync_logs (kind, target, started_at, ok) VALUES ('quote', '940018', '2026-01-09T10:00:00Z', 0)");
+      await db.customStatement(
+          "INSERT INTO sync_logs (kind, target, started_at, ok) VALUES ('qfq_refresh', '940018', '2026-01-09T10:00:00Z', 0)");
+      final r = await q.check();
+      final it = r.items.firstWhere((i) => i.key == 'sync_failures');
+      expect(it.level, HealthLevel.ok, reason: it.message);
+    });
+
+    test('仍在追踪范围内的代码失败且没有后续成功 → 仍报 warn', () async {
+      await db.customStatement(
+          "INSERT INTO sync_logs (kind, target, started_at, ok) VALUES ('quote', '510500', '2026-01-09T10:00:00Z', 0)");
+      await db.customStatement(
+          "INSERT INTO sync_logs (kind, target, started_at, ok) VALUES ('quote', '510300', '2026-01-09T10:00:00Z', 0)");
+      // 只有 510300 后来成功了，510500 没有
+      await db.customStatement(
+          "INSERT INTO sync_logs (kind, target, started_at, ok) VALUES ('quote', '510300', '2026-01-09T11:00:00Z', 1)");
+      final r = await q.check();
+      final it = r.items.firstWhere((i) => i.key == 'sync_failures');
+      expect(it.level, HealthLevel.warn);
+      expect(it.message, contains('1 次'));
+      expect(it.detail, contains('510500'));
+    });
+
+    test('非行情类失败（如 calendar）不会被「不在同步范围」豁免', () async {
+      await db.customStatement(
+          "INSERT INTO sync_logs (kind, target, started_at, ok) VALUES ('calendar', '2019-05-01', '2026-01-09T10:00:00Z', 0)");
+      final r = await q.check();
+      final it = r.items.firstWhere((i) => i.key == 'sync_failures');
+      expect(it.level, HealthLevel.warn);
+      expect(it.detail, contains('calendar'));
+    });
+  });
+
+  group('v1.0.2 误报修复：交易日历只在该校验而没校验时报', () {
+    // 2026-01-10 是周六：非交易日，日历停在周五 01-09 是正常状态
+    Future<void> quoteOn(String code, String date) => db.customStatement(
+        "INSERT INTO fact_quote_adj (code, date, qfq_open, qfq_high, qfq_low, qfq_close, hfq_close, raw_close, adj_factor) VALUES ('$code', '$date', 4, 4, 4, 4, 4, 4, 1)");
+
+    test('周六：周五收盘后同步过日历 → 通过（不再要求补齐到「今天」）', () async {
+      await quoteOn('510300', '2026-01-09');
+      await quoteOn('510500', '2026-01-09');
+      await db.customStatement(
+          "INSERT INTO sync_logs (kind, target, started_at, ok) VALUES ('calendar', '2019-05-01', '2026-01-09T08:00:00Z', 1)");
+      final r = await q.check();
+      final it = r.items.firstWhere((i) => i.key == 'calendar_incomplete');
+      expect(it.level, HealthLevel.ok, reason: it.message);
+      expect(it.message, contains('2026-01-09'));
+    });
+
+    test('周一 & 周二上午：最近一个已收盘工作日是上周五，不用重收', () async {
+      await quoteOn('510300', '2026-01-09');
+      await quoteOn('510500', '2026-01-09');
+      await db.customStatement(
+          "INSERT INTO sync_logs (kind, target, started_at, ok) VALUES ('calendar', '2019-05-01', '2026-01-09T08:00:00Z', 1)");
+      final qMon = HealthQueries(db, clock: () => DateTime(2026, 1, 12, 10)); // 周一 10:00（盘中）
+      final r = await qMon.check();
+      expect(r.items.firstWhere((i) => i.key == 'calendar_incomplete').level, HealthLevel.ok);
+    });
+
+    test('交易日收盘后还没同步过日历 → warn（提示去校验，而不是断言「需补齐到今天」）', () async {
+      await quoteOn('510300', '2026-01-09');
+      await quoteOn('510500', '2026-01-09');
+      // 上次成功同步在周五 10:00（收盘前）→ 周五收盘后没校验过
+      await db.customStatement(
+          "INSERT INTO sync_logs (kind, target, started_at, ok) VALUES ('calendar', '2019-05-01', '2026-01-09T02:00:00Z', 1)");
+      final qFri = HealthQueries(db, clock: () => DateTime(2026, 1, 9, 18)); // 周五 18:00（已收盘）
+      final r = await qFri.check();
+      final it = r.items.firstWhere((i) => i.key == 'calendar_incomplete');
+      expect(it.level, HealthLevel.warn);
+      expect(it.message, contains('2026-01-09'));
+      expect(it.message, contains('收盘后还没校验过交易日历'));
+      expect(it.fix, HealthFix.calendar);
+    });
+
+    test('收盘后同步过（哪怕当天是节假日、日历没变）→ 通过', () async {
+      await quoteOn('510300', '2026-01-09');
+      await quoteOn('510500', '2026-01-09');
+      // 2026-01-10 18:00 本地（=10:00Z）同步过日历，源端只返回到 01-09（周六休市）
+      await db.customStatement(
+          "INSERT INTO sync_logs (kind, target, started_at, ok) VALUES ('calendar', '2019-05-01', '2026-01-10T10:00:00Z', 1)");
+      final r = await q.check();
+      final it = r.items.firstWhere((i) => i.key == 'calendar_incomplete');
+      expect(it.level, HealthLevel.ok, reason: it.message);
+    });
+
+    test('lastSettledBoundary：周末回退到周五 15:30', () {
+      expect(lastSettledBoundary(DateTime(2026, 1, 10, 20)).toString(), DateTime(2026, 1, 9, 15, 30).toString());
+      expect(lastSettledBoundary(DateTime(2026, 1, 11, 9)).toString(), DateTime(2026, 1, 9, 15, 30).toString());
+      expect(lastSettledBoundary(DateTime(2026, 1, 12, 10)).toString(), DateTime(2026, 1, 9, 15, 30).toString());
+      expect(lastSettledBoundary(DateTime(2026, 1, 12, 16)).toString(), DateTime(2026, 1, 12, 15, 30).toString());
+    });
   });
 }
