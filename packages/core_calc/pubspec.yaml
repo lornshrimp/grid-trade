@@ -1,0 +1,15 @@
+name: core_calc
+description: 计算内核（账本 / 指标 / 阈值 / 决策 / 回测），纯 Dart，不依赖 Flutter 与数据库。
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.14.3
+
+dependencies:
+  core_models:
+    path: ../core_models
+
+dev_dependencies:
+  lints: ^6.0.0
+  test: ^1.25.6

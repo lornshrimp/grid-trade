@@ -1,0 +1,71 @@
+---
+inclusion: always
+---
+
+# 工程结构规范（Structure）
+
+## 目录地图
+
+```text
+智能量化网格交易/
+├─ .kiro/
+│  ├─ steering/                 # 项目规范（product / tech / structure / documentation，always 生效）
+│  └─ specs/                    # Spec 三件套（requirements / design / tasks）
+│     ├─ v0.1-daily-advice/     # v0.1 盘后建议闭环（已交付 + 收尾待办）
+│     ├─ v0.2-review-backtest/  # v0.2 复盘看板完善 + 回测
+│     └─ v0.3-multiplatform/    # v0.3 macOS / Android / iOS
+├─ docs/                        # 项目文档（编号 NN-主题.md，索引见 docs/README.md）
+│  ├─ 00-项目现状盘点与规范化记录.md
+│  ├─ 01-PBIX解析与算法说明.md
+│  ├─ 02-需求基线.md
+│  ├─ 03-技术方案.md
+│  └─ 04…09-里程碑与专题说明.md
+├─ app/                         # Flutter 应用（windows / macos / android / ios 壳 + lib/ + test/）
+│  └─ lib/
+│     ├─ main.dart              # 入口 + AppShell + 状态条
+│     └─ src/
+│        ├─ app_controller.dart # ChangeNotifier：编排导入/同步/计算/建议/参数
+│        ├─ format.dart         # 数字/金额/比例/日期格式
+│        ├─ pages/              # dashboard / review / data / suggestions / params
+│        └─ widgets/            # add_tracked_dialog（在线搜索添加标的）、line_chart（自绘折线）
+├─ packages/
+│  ├─ core_models/lib/src/      # enums.dart、calc_params.dart（CalcParams 38 字段）
+│  ├─ core_calc/lib/src/        # calendar / ledger / indicators / thresholds / decision（+ 后续 backtest）
+│  └─ data/lib/src/
+│     ├─ tables/tables.dart     # Drift 表定义（26 张）
+│     ├─ database.dart          # openAppDatabase（PRAGMA、WAL、schemaVersion/迁移）
+│     ├─ importers/             # xlsx_reader、csv_reader、excel_importers
+│     ├─ import_service.dart / migration_service.dart
+│     ├─ market/                # eastmoney_provider、market_models、market_sync（qfq 指纹对账）
+│     └─ calc/                  # calc_pipeline、suggestion_service、tracking_service、
+│                               # instrument_catalog、calc_queries
+├─ tools/                       # build_windows.ps1、export_pbix_assets.py、export_pbix_parity.py、migration_data/
+├─ _analysis/                   # PBIX 解析草稿区（不入库，不删）
+├─ AGENTS.md                    # 面向 AI 助手的项目摘要（与 .kiro 同步）
+├─ README.md / CHANGELOG.md / CONTRIBUTING.md
+└─ .gitignore
+```
+
+## 分层与职责
+
+| 层 | 位置 | 职责 | 不得做的事 |
+|---|---|---|---|
+| 模型 | `packages/core_models` | 枚举、参数模型（`CalcParams`、`CalcMode`） | 依赖 Flutter / IO |
+| 计算内核 | `packages/core_calc` | 纯函数：日历/账本/指标/阈值/决策 | 依赖 Flutter / Drift / 网络 |
+| 数据层 | `packages/data` | 表结构、迁移、导入导出、行情适配、管线物化、查询服务 | 依赖 Flutter；在 UI 里拼接业务口径 |
+| 表现层 | `app/` | 页面、弹窗、状态编排 | 直接写 SQL 或重算指标公式 |
+| 脚本 | `tools/` | 构建脚本、PBIX 资产导出与迁移 CSV | 依赖运行时 Python 环境（仅离线一次性脚本可用） |
+
+## 命名约定
+
+- Dart 文件 `snake_case.dart`；类 `UpperCamelCase`；表/列/服务遵循现有 Drift 命名（表名复数：`dim_instruments`、`fact_trades`、`suggestion_versions`、`calc_states`）。
+- 文档：`docs/NN-主题.md`（两位序号递增，不重用废号）；Spec 目录 `v<版本>-<kebab-case>`。
+- 提交：Conventional Commits，`<type>(<scope>): <中文摘要>`，type ∈ feat / fix / docs / refactor / test / chore，scope 常用 `calc` / `data` / `m4` / `tracking` / `onboarding` / `docs`。
+- 中文命名仅用于文档与说明；代码标识符一律 ASCII（领域缩写沿用现状：`qfq`、`ckbl`、`basePR`、`U`）。
+
+## Spec 与文档组织
+
+- Spec 位于 `.kiro/specs/<spec-name>/`，三件套齐全：`requirements.md`（验收标准编号 `N.M`）、`design.md`、`tasks.md`（`- [ ] N.M` + `_Requirements: N.M_` + Task Dependency Graph waves JSON）。
+- 里程碑过程记录保留在 `docs/04`–`docs/09`（历史事实，不改写；过时内容在文首标注「以 … 为准」）。
+- 文档事实来源优先级：**代码现状 > `.kiro/steering` > `docs/02` 需求基线 / `docs/03` 技术方案 > 旧里程碑说明**；冲突时以代码为准并回写文档。
+- 事件/变更记录统一写入 `CHANGELOG.md`；规范化的遗留问题与待决策项记录在 `docs/00-项目现状盘点与规范化记录.md`。

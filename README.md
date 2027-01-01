@@ -1,0 +1,133 @@
+# 盘后网格（Grid Trade）
+
+**自用**的本地家庭场内投资「**盘后算建议 + 复盘看板**」应用（Flutter 3.50 + Dart 3.14，Windows 桌面端已可用）。把原 Power BI 报告 `家庭投资分析-网格交易版.pbix` 的账本引擎与网格决策引擎搬出来：每天盘后用前复权行情与最近一次录入的股指估值，为每只追踪标的算出「每下跌 / 每上涨 / 买入委托量 / 卖出委托量 / 建底仓」，并留存正式建议版本与上期对比。
+
+> **定位（2026-12-27 确认）**：本软件**不作为商品**——不上架、不销售、不做授权与收费，也没有商业化路线。最高准则是「自用」：功能只按「我自己哪一天会用到」取舍，通用性让位于顺手。见 `.kiro/steering/product.md` §定位准则。
+
+> **开源说明**：作者编写的代码与文档以 MIT 许可公开，供参考与自取所需；这是作者的自用工具，**不接定制需求，也不承诺回应 Issue / PR**。软件只做盘后计算与复盘，**不提供投资顾问服务，也不构成投资建议**——不对外提供选股、买卖点或投资咨询，据此交易的风险与合规责任自负。行情与交易日历来自公开网络接口，由使用者本机直接请求，仅供个人学习与研究使用，请自行遵守数据来源的使用条款。仓库不含真实交易流水、持仓数据、数据库与密钥；文档、测试夹具与示例中的代码、名称、金额均为脱敏示例（`_analysis/` 与 `tools/migration_data/*.csv` 不入库）。仓库内第三方组件（微软 VC 运行库、Inno Setup 语言文件、Flutter 默认图标等）**不在 MIT 范围内**，详见 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)。
+
+## 当前状态（2027-01-01）
+
+| 里程碑 | 内容 | 状态 |
+|---|---|---|
+| M0 | Flutter monorepo 脚手架、Windows 构建脚本 | ✅ 完成 |
+| M1 | Drift 26 表、Excel 导入、PBIX 迁移、东财行情与 qfq 指纹对账 | ✅ 完成 |
+| M2 | `core_calc` 计算内核（账本/指标/阈值/决策，compat + v2 双口径），L2/L3 对拍 0 差异 | ✅ 完成 |
+| M3 | `CalcPipeline` L2–L6 物化 + 水位增量 + `SuggestionService` 建议版本对比 | ✅ 完成 |
+| M4 | Windows 五页桌面界面（决策台/复盘看板/数据管理/建议版本/参数）、追踪标的、在线搜索添加标的 | ✅ 完成 |
+| 口径收尾 | 缺失数据按 BLANK 语义计算、低估比例按 Excel 公式自动合成 | ✅ 完成 |
+| 安全与发布 | 本地库 SQLCipher 加密（DPAPI 密钥）、加密备份/恢复、参数变更自动重算、日志/错误脱敏、对应指数/参考比例维护、首次向导与 Windows 安装包 | ✅ 完成（v0.1 全部收尾，2026-12-23） |
+| v0.2 | 复盘看板完善（PBIX 第 2–14 页等价）、回测引擎与界面、K 线形态、估值自动抓取 | ✅ 完成（2026-12-25，29/29） |
+| v0.3 | macOS / Android / iOS 构建验证 | ⏳ 规划（`.kiro/specs/v0.3-multiplatform`，0/6） |
+| v0.4 | 盘后一页简报 / 明日动作清单 + 数据体检（6 项只读判定与修复入口） | ✅ 完成（2026-12-25，19/19） |
+| v0.5 | 上手体验：首启三入口（一键体验 / 导入 Excel / 先随便看看）、导入别名与模板、决策台新鲜度横幅、去 PBIX 术语 | ✅ 完成（2026-12-26，19/19） |
+| v0.6 | 看懂 · 能动手 · 说得一致：术语层与帮助页、参数简单/高级、决策结论卡与复制委托、反馈/时间/数字/复盘/体检收口 | ✅ 完成（2026-12-27，17/17） |
+| v0.6b | 列映射向导：任意券商 xlsx 不改文件也能导入（工作表/表头行/13 字段映射、方向与金额口径、映射记忆） | ✅ 完成（2026-12-30，14/14） |
+| v0.7 | 记录成交一笔（应用内记账 + 语义查重 + 自动重算）、轻品牌与关于页（图标/版本单一来源/关于页）；2026-12-29 应用定名「盘后网格」 | ✅ 完成：记录成交一笔 12/12（2026-12-30）、轻品牌与关于页 8/8（2026-12-31 用户安装后人工验收通过） |
+| v0.8 | 交易流水自动同步：持续监视 `家庭资产数据.xlsx`（只读交易流水表）与 `交割单` 文件夹（常见券商式 GBK 文本 .xls），文件变动自动入库并增量重算；跨文件 / 跨来源语义去重；忽略代码 949999 整行剔除；路径 / 忽略代码可配置 | ✅ 完成（2026-12-30，`.kiro/specs/v0.8-trade-autosync`） |
+| v0.9 | 投资组合看板：持仓总市值 / 成本 / 浮盈 / 今日盈亏、按类型与证券的分布、资金流调整走势与回撤、健康度体检、今日变化与关注、持仓明细；置顶并做默认首页；决策台/简报加组合快照条 | ✅ 完成（2026-12-30，`.kiro/specs/v0.9-portfolio-cockpit` 14/14，总纲 `docs/12`、界面 `docs/07` 第 17 节） |
+| v0.9.1 | 健康度深化：累计总收益口径自检（恒等式 vs 账本清仓收益）、指数关联批量补齐（本地候选建议 + 批量保存一次重算）、健康度第 9 项「估值分位」 | ✅ 完成（2026-12-30，`.kiro/specs/v0.9.1-health-deepening` 10/10，界面与验证 `docs/07` 第 18 节） |
+| v1.0 | 体验收口（ux-craft）：涨跌语义与语义色分离、单一同步入口 + 分段进度可取消 + 收据、流水/行情/决策三级新鲜度、导航 9→6、组合页首屏（结论句 + 4 主数字）、分布环形图与表格排序/列/筛选、持仓详情抽屉与流水直达、错误口径模板、字号三档与窄窗适配 | ⏳ 进行中（2027-01-01：**11/33**——Wave 1、Wave 2 完成（2.1–2.6：新鲜度查询 / FreshnessBar / SyncMenuButton / 分段进度 / 取消语义 / 收据与最近动作）；方案 `docs/ux-review-v1.0.md`、记录 `docs/07` §21–22） |
+
+> **自用定位下的执行顺序**（2027-01-01 更新，`docs/12`）：`v0.8-trade-autosync` ✅ → **`v0.9-portfolio-cockpit` ✅（每天都要看的组合看板，已置顶为默认首页）** → **`v0.9.1-health-deepening` ✅（口径自检 · 指数关联批量补齐 · 估值分位）** → **`v0.7-brand-identity` ✅（3.2 安装后人工验收 2026-12-31 通过，8/8 收尾）** → **`v1.0-ux-craft`（体验收口，功能定型后的第一优先）** → v0.9.2 分类与目标（待定）/ v0.10 深化（候选）→ `v0.3-multiplatform`（有 Mac / 想在手机看组合时）。
+
+- 自动化验证（2027-01-01，v1.0 Wave 2 完成 11/33）：`data` 新增 `freshness_test.dart` 4 条 + `calc_cancel_test.dart` 2 条 → **178 passed / 3 skipped**；`app` 新增 `freshness_bar_test.dart` 2 条、`sync_menu_test.dart` 4 条、`job_progress_receipt_test.dart` 7 条并更新 `trade_autosync_test` / `background_job_test` 各 1 处回调签名 → `flutter analyze` 0 issue、`flutter test` **80 passed**；`core_calc` 未改动（45）；`check-spec.ps1` 任务 11/33、0 错误 0 警告。
+- 自动化验证（2027-01-01，v1.0 Wave 1）：`app` 新增 `test/trade_colors_test.dart` 10 条 + 更新 `brief_page_test` / `index_link_batch_dialog_test` 各 1 处 → `flutter analyze` 0 issue、`flutter test` **67 passed**；`core_calc` 45 / `data` 172 passed + 3 skipped 未改动；`check-spec.ps1` 对 `v1.0-ux-craft` 校验通过（验收标准 53 项、任务 5/33、waves 6 组，0 错误 0 警告）。
+- 自动化验证（2026-12-31，v1.0 体验收口立项）：本轮只新增评审与 spec 三件套（`docs/ux-review-v1.0.md`、`.kiro/specs/v1.0-ux-craft`），**未改任何代码**，故三侧测试基线不变（`core_calc` 45 / `data` 172 / `app` 57）；`check-spec.ps1` 对 `v1.0-ux-craft` 校验通过（验收标准 53 项、任务 0/33、waves 6 组，0 错误 0 警告）。
+
+- 自动化验证（2026-12-30，v0.9.1 健康度深化）：`app` **55 条**、`data` **164 条**（3 条实盘相关默认跳过）测试全绿；`flutter analyze`（app）与 `dart analyze lib test`（data）0 问题；`audit_pnl.dart` 对本地库只读副本实跑输出见 `docs/07` 第 18.4 节；未重打安装包（下次发版一并重打）。
+- 自动化验证（2026-12-30，v0.9 投资组合看板）：`app` 49 条、`data` 142 条（3 条实盘相关默认跳过）测试全绿；`flutter analyze`（app）与 `dart analyze lib test`（data）0 问题；本地库副本只读走查首屏与 `docs/12` 脱敏示例盘点逐项一致（总市值 ¥1,000,000.00 / 成本 ¥1,100,000.00 / 浮亏 −10.00% / 今日 −0.80% / 60 只 / 等效等权 24 / 健康度「2 预警 · 2 留意 · 2 良好」）；`tools\build_windows.ps1 -Mode release` 重建成功；安装包重打 `dist\GridTrade-Setup-0.1.0.exe`（13.1 MB）。
+- 组合看板（v0.9）：默认首页；七段为口径条 / 8 张 KPI / 健康度体检 / 资产分布 / 组合走势与回撤 / 今日变化与关注 / 持仓明细（搜索 + 计数筛选 + 排序 + 行详情）；决策台与盘后简报顶部有组合快照条；口径「持仓总市值（场内）」不含现金与场外资产；详见 `docs/07` 第 17 节。
+- 自动同步（v0.8）：应用启动后每 15 秒只做一次元数据 stat 比对，两个来源有变化才解析入库；有新流水自动 `invalidateLedgerAndCalc()` + 增量重算；`app_meta` 存 `trade_autosync.settings` / `trade_autosync.state`（不改表结构）；数据管理页顶部可开关、改路径、改忽略代码、点「立即检查并同步」；详见 `docs/07` 第 16 节。
+- 安装包：`dist\GridTrade-Setup-0.1.0.exe`（Inno Setup 6，13,771,968 B，简体中文；安装到当前用户 `%LOCALAPPDATA%\Programs\GridTrade`，可选桌面快捷方式；静默试装/卸载验证通过）。构建：`pwsh -File tools\package_windows.ps1`（需要 Inno Setup 6：`winget install --id JRSoftware.InnoSetup -e --scope user`）。
+- 行情同步（2026-12-22）：腾讯（3 镜像域名）优先、东财备用；日历与标的均增量尾段（10 天重叠），30 分钟内重复点击跳过；除权除息由 qfq 尾段比对触发该标的窗口全量替换与重算；只下载/计算 2019-05 起窗口（约 1,855 个交易日）；详见 `docs/09` 第 7 节（含 7.5、7.6）、`docs/06` 第 6 节。
+- 本地数据库已启用 **SQLCipher 加密**（4.21.0）：启动时由当前用户 DPAPI 保护的密钥（同目录 `grid_trade.sqlite.key`）解密；明文旧库首次启动自动加密迁移；release 产物使用 `sqlcipher.dll` 而非 `sqlite3.dll`。详见 `docs/07` 第 9.3 节。
+
+## 文档导航
+
+| 文档 | 内容 |
+|---|---|
+| `docs/00-项目现状盘点与规范化记录.md` | 本次规范化的盘点结论、发现的文档不一致、遗留待决策项 |
+| `docs/01-PBIX解析与算法说明.md` | 旧 PBIX 指标口径与网格算法解析 |
+| `docs/02-需求基线.md` | 需求基线 v1.0（R-01…R-55，已定稿） |
+| `docs/03-技术方案.md` | 技术方案 v1.0（与现状的偏差见 `docs/00`） |
+| `docs/04`–`docs/09` | M1 数据层、M2 内核、M3 管线、M4 界面、追踪标的、数据获取与添加标的说明 |
+| `docs/10-产品愿景与功能规划畅想.md` | 长期定位与功能规划畅想（头脑风暴记录，非承诺） |
+| `docs/11-功能价值评估与优先级建议.md` | 对 docs/10 设想的功能价值评估与优先级建议 |
+| `docs/12-产品规划v2-投资组合看板与网格闭环.md` | 产品规划 v2：先看清组合再决定动不动；v0.9 投资组合看板详细设计与实施路线（取代 docs/10、docs/11 的路线顺序） |
+| `docs/decision-log.md` | 决策记录与待拍板事项（DEC-xxx：建议、当前决定、状态、以后要改时改哪里） |
+| `docs/ux-review.md` / `ux-review-v0.4.md` / `ux-review-v1.0.md` | 界面体验评审记录（v1.0 体验收口依据） |
+| `docs/README.md` | 文档索引与文档规范 |
+| `.kiro/steering/` | 项目规范：`product.md` / `tech.md` / `structure.md` / `documentation.md` |
+| `.kiro/specs/` | Spec 三件套：`v0.1-daily-advice`（已交付）、`v0.2-review-backtest`（已交付）、`v0.3-multiplatform`（规划 0/6）、`v0.4-post-close-brief`（已交付 19/19）、`v0.5-onboarding-ux`（已交付 19/19）、`v0.6-ux-comprehension`（已交付 17/17）、`v0.6-import-mapping`（已交付 14/14）、`v0.7-ledger-capture`（已交付 12/12）、`v0.7-brand-identity`（已交付 8/8）、`v0.8-trade-autosync`（已交付 13/13）、`v0.9-portfolio-cockpit`（已交付 14/14）、`v0.9.1-health-deepening`（已交付 10/10）、`v1.0-ux-craft`（进行中 11/33，Wave 1–2 已完成） |
+| `CHANGELOG.md` | 按版本记录变更（M0 → 当前） |
+| `CONTRIBUTING.md` | 开发流程、提交规范、验收门槛、文档同步清单 |
+| `AGENTS.md` | 面向 AI 助手的项目摘要（进度与构建约束） |
+
+## 目录结构
+
+```text
+app/                  Flutter 应用（windows / macos / android / ios 壳 + lib/ + test/）
+packages/
+  core_models/        领域枚举与 CalcParams（纯 Dart）
+  core_calc/          计算内核：账本 / 指标 / 阈值 / 决策（纯 Dart，零 Flutter 依赖）
+  data/               本地数据层：Drift 表、导入、迁移、东财适配、管线与查询服务
+tools/                build_windows.ps1、package_windows.ps1、installer/（Inno Setup）、PBIX 资产导出脚本、migration_data/（导出产物不入库）
+dist/                 Windows 安装包产物（GridTrade-Setup-<版本>.exe，不入库）
+docs/                 项目文档（00–12、ux-review、decision-log 等）
+.kiro/                项目规范（steering）与 Spec（specs）
+_analysis/            PBIX 解析草稿区（不入库）
+```
+
+## 环境
+
+- Flutter 3.50.3（本地 SDK 目录）、Dart 3.14.3、Visual Studio 2026 Insiders（Desktop C++）
+- 镜像环境变量（用户级）：`PUB_HOSTED_URL=https://pub.flutter-io.cn`、`FLUTTER_STORAGE_BASE_URL=https://storage.flutter-io.cn`
+- 只读资料目录：「家庭财务」源目录（默认探测 `%OneDrive%\Documents\家庭财务`，可用环境变量 `GRID_TRADE_FINANCE_DIR` 指定；严禁写入，需要时先复制）
+
+## 常用命令
+
+```powershell
+# 取依赖
+cd app; flutter pub get
+cd packages\core_calc; dart pub get
+cd packages\data; dart pub get
+
+# 静态检查 / 测试（在各自目录）
+flutter analyze ; flutter test      # app
+dart analyze ; dart test            # packages/core_calc、packages/data
+
+# 改 Drift 表定义后重新生成
+cd packages\data; dart run build_runner build
+
+# Windows 构建（release / debug 运行）
+pwsh -File tools\build_windows.ps1                  # release
+pwsh -File tools\build_windows.ps1 -Mode debug -Run # debug 并运行
+pwsh -File tools\package_windows.ps1                 # release + 生成 dist\GridTrade-Setup-<版本>.exe（Inno Setup 6）
+# 等价手动方式：
+subst X: <仓库所在目录>
+cd X:\app; flutter run -d windows
+```
+
+构建产物：`app\build\windows\x64\runner\Release\grid_trade_app.exe`；安装包：`dist\GridTrade-Setup-<版本>.exe`。数据库默认路径 `%LOCALAPPDATA%\grid_trade\grid_trade.sqlite`，可用环境变量 `GRID_TRADE_DB` 指向其他库。
+
+## 使用流程
+
+- **首次**：安装并打开软件 → 新库自动进入三步向导（① 导入交易流水 `家庭资产数据.xlsx` → ② 同步行情并计算 → ③ 进入应用；可跳过，之后到「数据管理」补做）→（不定期）按东方财富 App「指数估值」手工录入 PE/PB 百分位、ROE、景气度（低估比例自动合成）；新添加标的的对应指数/参考比例可在决策台「指数关联」或数据管理页维护。PBIX 历史迁移在「高级 / 可选：旧数据迁移」。
+- **日常盘后**：数据管理 →「同步行情并计算」→ 决策台看结果；需要留存时到「建议版本」生成草稿（与上期对比新增/变化/移除）并按需采纳。
+- **添加标的**：决策台「添加标的」输入代码/名称/拼音在线搜索，点击即加入追踪（当前持仓自动纳入且锁定）。
+
+## 已知限制与下一步
+
+- 发布包为 Inno Setup 安装程序（未做 MSIX/代码签名/商店分发）；`app` 版本已对齐 `0.1.0+1`，`packages/*` 仍保留 `0.1.0-m3` 标签（`kCalcVersionTag` 未改）。
+- 密钥管理：Windows 已用 DPAPI（密文存同目录 `grid_trade.sqlite.key`）；macOS Keychain 与其它平台受限文件兜底已实现但未实机验证；密钥文件丢失或换 Windows 用户后加密库无法打开，需用 `.gtbackup` 恢复。
+- 复盘看板目前仅单标的汇总与折线；PBIX 第 2–14 页等价分析与回测在 v0.2。
+- 全量重算约 70–100 秒，增量约 3 秒。
+- 投资组合已有独立页且是默认首页（v0.9，`docs/12` 总纲 / `docs/07` 第 17 节）；v0.9.1 已补口径自检、指数关联批量补齐与「估值分位」健康项（`docs/07` 第 18 节）；仍缺：现金与场外资产（只算场内）、行业赛道标签（v0.9.2 待拍板）、历史清仓标的行情回补；本地库指数关联与估值记录仍需用户在应用内补绑 / 补录后估值分位才有数。
+- 下一步：v0.9.2 分类与目标（待拍板）/ v0.10 深化（候选）→ 按需 `v0.3-multiplatform`；决策记录见 `docs/decision-log.md`。`v0.7-brand-identity` 已于 2026-12-31 8/8 收尾（3.2 安装后人工验收由用户确认通过）。
+
+## 许可
+
+- **作者编写的代码与文档**：[MIT](LICENSE) © 2026 lornshrimp。软件按「现状」提供，不附带任何担保。
+- **第三方组件与数据来源**：微软 VC++ 运行库（`tools/vcrt-x64/*.dll`）、Inno Setup 简体中文语言文件（`tools/installer/ChineseSimplified.isl`）、Flutter 模板默认图标，以及 SQLCipher / OpenSSL 等运行时依赖，**不属于 MIT 覆盖范围**，各自按其原始许可使用——详见 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)。
+- **使用边界**：本项目不提供投资顾问服务，不对外提供选股、买卖点或投资咨询，**不构成任何投资建议**；据此进行真实交易的决策与风险自负。

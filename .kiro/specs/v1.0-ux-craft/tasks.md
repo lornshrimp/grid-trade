@@ -1,0 +1,109 @@
+# v1.0 体验收口（ux-craft）— 任务（tasks）
+
+> 状态：**进行中（11/33）**，Wave 1 已完成；Wave 2 已完成（2.1 新鲜度查询、2.2 FreshnessBar、2.3 SyncMenuButton、2.4 分段进度、2.5 取消语义、2.6 收据与最近动作）；下一步 Wave 3（3.1 起）。前置：`v0.9-portfolio-cockpit`（14/14）、`v0.9.1-health-deepening`（10/10）。
+> 方案来源：`docs/ux-review-v1.0.md`（18 项 UX3-01…18）；设计见同目录 `design.md`；待拍板见 `docs/decision-log.md` DEC-008…DEC-012。
+> 进度核对：`pwsh -NoProfile -File <kiro-project-manager>/scripts/check-spec.ps1 -SpecDir .kiro/specs/v1.0-ux-craft`
+
+## Wave 1：语义色与反馈底座（需求 1、8.2、8.5）
+
+- [x] 1.1 新增 `app/lib/src/trade_colors.dart`（`TradeColorScheme{cn,intl}` / `TradeColors` / `BuildContext.trade`）+ `app/lib/src/ui_settings.dart`（`UiSettings extends ChangeNotifier`：`tradeColorScheme` / `textScale` / `hiddenHoldingColumns`，读写 `app_meta` 的 `ui.trade_color` / `ui.text_scale` / `ui.holdings_columns`，读坏值回落默认不抛错）+ `UiScope`（`InheritedNotifier`，在 `MaterialApp.builder` 注入）；`AppController` 挂 `ui` 字段
+  _Requirements: 1.1, 1.2, 1.3_
+- [x] 1.2 全站替换涨跌着色到 `context.trade`：`portfolio_page.dart`（KPI / 明细盈亏列 / 今日涨跌 / 盈亏分桶 / 走势线 / 今日变化）、`portfolio_snapshot_bar.dart`、`brief_page.dart`（动作色）、`review_page.dart` 与 `line_chart.dart` 的序列色调用方；整理三套语义色常量（涨跌 / 状态 / 动作）并加注释；补 `grep` 兜底（`app/lib` 下 `0xFF1B5E20`、`0xFF2E7D32` 只允许出现在 `trade_colors.dart` 与状态色常量文件）
+  _Requirements: 1.4, 1.5_
+- [x] 1.3 「更多 → 设置」与关于页各加「涨跌配色」切换（两项：红涨绿跌默认 / 绿涨红跌）+ 即时生效 toast；`trade_colors_test.dart`：正收益颜色随方案变化、健康度预警色与错误色不变、`app_meta` 缺省/坏值回落
+  _Requirements: 1.3, 1.6_
+  _注（2027-01-01 实施）：入口暂落关于页「显示设置」（Key('trade-color-toggle')）；「更多 → 设置」入口随 5.1 / 5.4 的 more_page 落地后复用同一个 UiSettings.setTradeColorScheme。_
+- [x] 1.4 反馈收口：`about_page.dart` 与 `index_link_batch_dialog.dart` 的 `SnackBar` 改为 `showTopToast`；新增测试断言 `app/lib` 下除 toast 组件自身外无 `SnackBar(`
+  _Requirements: 8.2_
+- [x] 1.5 数字格式收口：`format.dart` 增 `fmtMoneySigned`，固化金额 2 位 / 权重 1 位 / 收益率 2 位 / 价格 3 位 / 数量整数规则；替换决策台合计等 `digits: 0` 调用点；补格式单测
+  _Requirements: 8.5_
+
+## Wave 2：同步入口、分段任务与三级新鲜度（需求 2、3）
+
+- [x] 2.1 新增 `packages/data/lib/src/portfolio/freshness.dart`（`Freshness` / `FreshnessItem` / `FreshnessStatus`）：三条 `MAX(date)` 聚合 + `import_batches` 最近成功批次 + `dim_calendar` 落后交易日计数；`PortfolioQueries.freshness()`；`freshness_test.dart` 覆盖 fresh / stale(n) / missing 与批次缺失
+  _Requirements: 3.1_
+- [x] 2.2 新增 `app/lib/src/widgets/freshness_bar.dart`：三格（流水 / 行情 / 决策）+ 紧凑 `同步`；`stale` 标黄带动作、`missing` 标灰带引导、`trades` 的「上次同步 本机时间 + 新增笔数」；启动先用 `app_meta['ops.freshness_cache']` 渲染再后台校验原地更新；组合页 / 决策页 / 数据管理页顶部接入；`freshness_bar_test.dart`
+  _Requirements: 3.2, 3.3, 3.4_
+- [x] 2.3 新增 `app/lib/src/widgets/sync_menu_button.dart`（主按钮 = `syncAndCalc`；菜单四项：只刷新本页 / 只检查交易流水 / 同步行情并计算 / 全量重算（二次确认），每项带影响与耗时档位）+ `AppController.syncTradesOnly()`；替换四处旧入口（组合页 AppBar 与说明条、决策台「更多」两项、数据管理「立即检查并同步」）；`sync_menu_test.dart`
+  _Requirements: 2.1, 2.2_
+  _注（2027-01-01 实施）：SyncMenuButton 主按钮 = syncAndCalc，菜单四项（只刷新「{scope}」页面 / 只检查交易流水 / 同步行情并计算 / 全量重算二次确认），耗时取 AppController.opsTiming（pp_meta['ops.timing']，写回逻辑随 2.4 落地）；syncTradesOnly() 指纹未变时返回「已检查，无新增流水（来源未变化）」不再照抄上次摘要；测试替身 AppController.debugAutoSyncOverride（widget 测试假时钟不推进 dart:io）。_
+- [x] 2.4 `_run` 支持 `stages`（名称 + 权重）并维护 `busyStage*`；`_runJob('syncAndCalc')` 按「检查流水 / 交易日历 / 行情 / 计算」四段回报；`_StatusBar` 渲染段列表 + 段内进度 + 加权总进度 + 「约剩 N 秒」；把各动作分段耗时写 `app_meta['ops.timing']`
+  _Requirements: 2.3_
+  _注（2027-01-01 实施）：`app/lib/src/job_receipt.dart`（`JobStage`/`kSyncAndCalcStages`/`kTradesOnlyStages`/`kCalcStages`）；`JobProgress` 增可选 `stage`（`background_jobs.dart`），`runSyncAndCalcJob` 回报 calendar/quotes/calc 三段（trades 段由控制器在 `syncAndCalc` 里驱动，`_stageProgress`），quotes 段带 `(i+1/N)` 段内比例；状态条挪到公开组件 `app/lib/src/widgets/status_bar.dart`（`AppStatusBar`，Key `busy-stage-<id>` / `busy-eta` / `busy-cancel`），加权进度 `Σ已完成段权重 + 当前段权重×段内比例`；`ops.timing` 写 `syncAndCalc` / `full` / `tradesOnly` 三档（各段秒数 + total）。_
+- [x] 2.5 取消语义：`cancelRequested` 只在段边界与标的批次边界检查；`calc` 段取消回滚事务并把 `calc_states` 标 `stale`；取消提示「已取消 · 数据仍是上一次计算的结果」并把「取消」按钮接到同步任务（不再只限回测）；单测断言取消后 `fact_decision_daily` / 账本与取消前一致
+  _Requirements: 2.4_
+  _注（2027-01-01 实施）：新增 `packages/data/lib/src/job_cancel.dart`（`JobCancelled(message)`，data.dart 导出）；`CalcPipeline` 增 `isCancelled`，提供时整次运行包进**单个事务**（取消抛 `JobCancelled` → 事务整体回滚，账本 / 决策 / 水位 / 口径版本与取消前逐行一致，因此不存在「事务已提交后再标 stale」的窗口，比原设计更强）；段边界检查在 `runSyncAndCalcJob`（日历前后、行情后、计算前），标的边界在 `_syncTrackedMarket` 每只循环头（已写入的行情保留）；主 isolate 走内存标志，后台 isolate 走控制端口握手（`BackgroundJobControl` + `_backgroundWorkerEntry` 的 ctrlPort；`done` 消息带 metrics、`cancelled` 消息带提示文案）；`AppController.cancelBusy()`（`busyCancelable` + `_jobCancelRequested` / `_jobControl` / `_customCancel`，回测也接到它，`cancelBacktest` 保留）；取消提示：流水段「已取消 · 已入库的流水保留，未重新计算」、行情段「已取消 · 已同步的行情保留，未重新计算」、计算段「已取消 · 数据仍是上一次计算的结果」；测试 `packages/data/test/calc_cancel_test.dart`（取消回滚逐行一致 + 未取消正常提交）与 `app/test/job_progress_receipt_test.dart`（控制器取消映射、流水段取消不进计算）。_
+- [x] 2.6 收据与动作历史：任务结束生成 `JobReceipt`（分段耗时 / 新增流水 / 行情只数 / 计算覆盖交易日），写 `app_meta['ops.recent']`（最近 10 条）；`_StatusBar` 消息可展开为收据；数据管理页新增「最近动作」列表（时间 / 动作 / 结果 / 耗时 / 新增笔数）
+  _Requirements: 2.5, 3.5_
+  _注（2027-01-01 实施）：`JobReceipt{action,label,ok,cancelled,startedAt,finishedAt,totalMs,stages,tradesInserted,quotesWritten,decisionDate,message}` + `summary`（如「流水 +3 笔 · 行情 60 只 · 决策到 2026-12-31 · 用时 41 秒」，取消前缀「已取消 · 」）+ `durationText` + JSON 编解码；`AppController` 增 `recentJobs` / `lastReceipt` / `loadRecentJobs()`，`_run` 结束时（receiptAction 非空）生成收据、截前 10 条写 `ops.recent`；`AppStatusBar` 消息行「收据」按钮（Key `receipt-toggle`）展开 `receipt-detail`；新组件 `app/lib/src/widgets/recent_jobs_card.dart`（Key `recent-jobs-card` / `recent-job-<i>`）放在数据管理页体检卡下方。_
+
+## Wave 3：组合页首屏、分布图与表格能力（需求 5、6）
+
+- [ ] 3.1 组合页改 `CustomScrollView` + 段 `SectionHeader`（`GlobalKey`）+ 粘性子导航（体检 / 分布 / 走势 / 今日 / 明细，点击滚动、滚动吸附、当前段高亮），保留下拉刷新
+  _Requirements: 5.4_
+- [ ] 3.2 新增 `portfolio_headline.dart`（结论句，四种句式：正常 / 无持仓 / 计算中 / 行情未同步）与 4 主数字卡（各带较上一交易日比较，缺失不猜）+ 「更多指标 ▾」折叠其余 4 项
+  _Requirements: 5.1, 5.2, 5.3_
+- [ ] 3.3 `NextActionTile`（有需调整 → 去决策清单；否则看体检 / 看分布）+ 去重（组合页移除 `PortfolioSnapshotBar`；「今日变化」去掉重复的今日盈亏大字，改为驱动因素）+ 极限状态（0 只 / 1 只 / 200 只 / 全缺行情）回归
+  _Requirements: 5.5, 5.6_
+- [ ] 3.4 新增 `app/lib/src/widgets/allocation_donut.dart`（`CustomPainter` 自绘、扇区 ≤ 8 + 其余、四维 `SegmentedButton` 切换、与行联动、`Semantics` 标签、中心总额），接入资产分布段；`allocation_donut_test.dart`
+  _Requirements: 6.1, 6.2_
+- [ ] 3.5 持仓表表头排序（六列可点、升降切换、表头箭头 + 高亮、默认市值降序、稳定排序）
+  _Requirements: 6.3_
+- [ ] 3.6 持仓表列显隐（「列」菜单，至少可隐藏 类型 / 最近成交 / 账号数）+ 持久化 `ui.holdings_columns`（坏值回落全显示）
+  _Requirements: 6.4_
+- [ ] 3.7 组合筛选（类型 × 盈亏区间 × 是否绑指数 × 是否持有中，chip 作预设）+ 表尾合计 + 200 行上限与「显示全部」；`holdings_table_test.dart` 覆盖排序 / 列 / 组合筛选 / 200 只响应
+  _Requirements: 6.5, 6.6_
+
+## Wave 4：详情抽屉与流水直达（需求 7）
+
+- [ ] 4.1 `PortfolioQueries.holdingDetail(code)`：一次返回 `HoldingRow` + 最近 10 笔流水 + 近 60 日成本线 + 今日阈值（`fact_threshold_daily`，缺失时给原因）；`TradeLedgerQueries.recent` 增可选 `code` 参数（不动既有调用）；`holding_detail_test.dart`
+  _Requirements: 7.2_
+- [ ] 4.2 新增 `app/lib/src/widgets/holding_detail_drawer.dart`（宽屏右抽屉 420 / 窄屏 sheet，五块内容 + 两个跳转 + `Esc` 关闭），替换 `portfolio_page` 的 11 行 `AlertDialog`；`holding_drawer_test.dart`
+  _Requirements: 7.1, 7.2_
+- [ ] 4.3 组合页「今日成交」可点击 → 跳数据管理流水区并预置「今日 + 来源」过滤（带过滤参数的页内跳转契约，不新增页号）
+  _Requirements: 7.3_
+- [ ] 4.4 `ImportService.updateManualTrade(id, draft)`（单事务更新 + 失效 L2–L6 + 入队重算）+ `ManualTradeDialog` 编辑态；非手工来源行编辑按钮禁用并给「改源文件后重新同步」说明；`manual_trade_edit_test.dart`
+  _Requirements: 7.4_
+- [ ] 4.5 「记一笔」保存后 8 秒内 `showTopToast` 提供「撤销」（撤销即删本批这条并重算，超时失效）
+  _Requirements: 7.5_
+
+## Wave 5：导航收敛、可达性与文案（需求 4、8.1/8.3/8.4、9）
+
+- [ ] 5.1 导航 9 → 6：`nav.dart` 新常量（`portfolio/decision/review/data/params/more` + 旧名别名）、`main.dart` 9 项改 6 项、新增 `DecisionPage`（Tab1 简报 / Tab2 明细，AppBar 合并为 `SyncMenuButton` + 添加标的 + 导出（仅明细）+ 更多）、新增「更多」页（建议版本 / 回测 / 帮助 / 关于 + 设置区），`NavPage.brief` 映射为「决策页 + Tab0」
+  _Requirements: 4.1, 4.2, 4.3_
+- [ ] 5.2 `CallbackShortcuts`：`Ctrl+1..6` 切页 / `F5` 同步 / `Ctrl+F` 聚焦当前页搜索 / `Esc` 关弹窗抽屉；焦点可见
+  _Requirements: 4.4, 9.2_
+- [ ] 5.3 更新受影响的 `app` 测试（页面挂载 / 跳转 / Tab 语义 / 快捷键），`navigation_test.dart`；`flutter analyze` 与 `flutter test` 全绿
+  _Requirements: 4.5_
+- [ ] 5.4 字号三档（`textScaler` 1.0 / 1.12 / 1.26 + `ui.text_scale` 持久化 + 设置入口），三档下 KPI / 表格 / 状态条不溢出；`text_scale_test.dart`
+  _Requirements: 9.1_
+- [ ] 5.5 `Semantics` 补齐：4 张主数字卡、涨跌数值、纯图标按钮（刷新 / 同步 / 更多 / 关闭）、环形图扇区
+  _Requirements: 9.3_
+- [ ] 5.6 窄窗适配：宽度 < 720 时 `FreshnessBar` 两行、抽屉改 sheet、持仓表首列处理；400×800 下组合页与数据管理页无页面级横向溢出；图表扇区/序列带图例文字
+  _Requirements: 9.4, 9.5_
+- [ ] 5.7 数据管理「同步交易流水」卡片瘦身：默认 3 条要点 + 「上次检查：结果 · 时间」+ 动作按钮，500 字说明移入「说明 ▾」折叠并在帮助页给锚点；卡片首屏高度 ≤ 160px
+  _Requirements: 8.1_
+- [ ] 5.8 错误模板 `UiError` + `mapError()`（文件占用 / 格式 / 密钥 / 行情接口四类固定话术 + 兜底）+ `ErrorPanel`，替换 `加载失败：$e` 类直出；正文不出现英文异常类名与堆栈，技术细节只进「复制诊断信息」
+  _Requirements: 8.3, 8.4_
+
+## Wave 6：验证与收尾（需求 10）
+
+- [ ] 6.1 全量验证：确认不改表结构（schemaVersion 仍 3）、未引入第三方依赖；`core_calc` / `data` / `app` 三侧 `analyze` 0 issue、`test` 全绿（基线 45 / 172+新增 / 57+新增）；本地库副本按 `docs/ux-review-v1.0.md` 第 9 节 8 个任务手测并登记 SEQ
+  _Requirements: 10.1, 10.2, 10.3, 10.4_
+- [ ] 6.2 文档同步：`docs/07` 新增第 21 节（落地形态 + 验证数字）、`docs/ux-review-v1.0.md` 状态与 18 项状态、`README.md` 进度与 spec 清单、`CHANGELOG.md`、`AGENTS.md`、`docs/README.md` 索引
+  _Requirements: 10.5_
+
+## Task Dependency Graph
+
+```json
+{
+  "waves": [
+    { "wave": 1, "tasks": ["1.1", "1.2", "1.3", "1.4", "1.5"] },
+    { "wave": 2, "tasks": ["2.1", "2.2", "2.3", "2.4", "2.5", "2.6"] },
+    { "wave": 3, "tasks": ["3.1", "3.2", "3.3", "3.4", "3.5", "3.6", "3.7"] },
+    { "wave": 4, "tasks": ["4.1", "4.2", "4.3", "4.4", "4.5"] },
+    { "wave": 5, "tasks": ["5.1", "5.2", "5.3", "5.4", "5.5", "5.6", "5.7", "5.8"] },
+    { "wave": 6, "tasks": ["6.1", "6.2"] }
+  ]
+}
+```

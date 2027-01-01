@@ -1,0 +1,49 @@
+import 'package:data/data.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:grid_trade_app/src/app_controller.dart';
+import 'package:grid_trade_app/src/pages/review_page.dart';
+
+void main() {
+  testWidgets('复盘看板：筛选栏与五个 Tab 渲染，空库给出提示', (tester) async {
+    final db = AppDatabase.memory();
+    addTearDown(db.close);
+    tester.view.physicalSize = const Size(1600, 1000);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final c = AppController(db);
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: ReviewPage(controller: c))));
+    await tester.pumpAndSettle();
+    expect(find.text('全部标的'), findsOneWidget);
+    expect(find.text('全部账户'), findsOneWidget);
+    // v0.6：Tab 名改成「用户会问的问题」，并且每个 Tab 有一句「这页回答什么」
+    expect(find.text('赚了多少'), findsOneWidget);
+    expect(find.text('贵不贵'), findsOneWidget);
+    expect(find.text('卖出赚了多少'), findsOneWidget);
+    expect(find.text('钱用得高效吗'), findsOneWidget);
+    expect(find.text('计算过程'), findsOneWidget);
+    expect(find.textContaining('这页回答：我现在赚了多少'), findsOneWidget);
+    expect(find.text('导出 XLSX'), findsOneWidget);
+    expect(find.text('导出 CSV'), findsOneWidget);
+    expect(find.textContaining('暂无'), findsWidgets);
+    // 切到“贵不贵”Tab：未选标的时给出买卖点/形态标注的使用提示
+    await tester.tap(find.text('贵不贵'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('这页回答：现在贵不贵'), findsOneWidget);
+    expect(find.textContaining('选择单个标的可查看价格主图'), findsOneWidget);
+  });
+
+  test('计算过程列名已中文化，且覆盖 processColumns 全部字段', () {
+    // 表头与导出共用同一套标签，避免再出现 close / macdPct / pos2y 这类内部字段名
+    expect(processColumnLabel('close'), '收盘价(前复权)');
+    expect(processColumnLabel('macdPct'), 'MACD百分位');
+    expect(processColumnLabel('pos2y'), '近2年位置');
+    expect(processColumnLabel('computedLowRate'), '合成低估比例');
+    for (final col in ReviewQueries.processColumns) {
+      expect(kProcessColumnLabels.containsKey(col), isTrue, reason: '$col 缺少中文标签');
+    }
+    // 未登记的字段回退为原始名（不抛错、不空白）
+    expect(processColumnLabel('unknownField'), 'unknownField');
+  });
+}

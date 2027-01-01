@@ -1,0 +1,1023 @@
+// 决策台：选交易日看追踪标的的网格建议；右上角「添加标的」在线搜索自动补全加入追踪，
+// 表格行内与「暂无决策」清单可直接移除手动添加的标的（当前持仓自动纳入且不可移除）。
+
+import 'dart:convert';
+
+import 'package:core_calc/core_calc.dart' show ActionKind;
+import 'package:data/data.dart';
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
+import 'package:material_ui/material_ui.dart';
+import '../app_controller.dart';
+import '../decision_summary.dart';
+import '../format.dart';
+import '../nav.dart';
+import '../trade_colors.dart';
+import '../widgets/add_tracked_dialog.dart';
+import '../widgets/freshness_bar.dart';
+import '../widgets/index_link_dialog.dart';
+import '../widgets/info_tip.dart';
+import '../widgets/manual_trade_dialog.dart';
+import '../widgets/portfolio_snapshot_bar.dart';
+import '../widgets/top_toast.dart';
+import 'help_page.dart';
+
+class DashboardPage extends StatefulWidget {
+  const DashboardPage({super.key, required this.controller, this.onOpenPage});
+  final AppController controller;
+
+  /// 跳转到其他页面（0 决策台 / 1 盘后简报 / 2 复盘看板 / 3 数据管理 / 4 建议版本 / 5 参数 / 6 回测）
+  final ValueChanged<int>? onOpenPage;
+
+  @override
+  State<DashboardPage> createState() => _DashboardPageState();
+}
+
+class _DashData {
+  _DashData({
+    required this.dates,
+    required this.dateCounts,
+    required this.date,
+    required this.tracked,
+    this.hasGridHistory = false,
+    this.decisions = const [],
+    this.thresholds = const {},
+    this.health,
+  });
+  final List<String> dates;
+  final List<({String date, int count})> dateCounts;
+  final String? date;
+  final List<TrackedInstrumentView> tracked;
+  final bool hasGridHistory;
+  final List<DecisionView> decisions;
+  final Map<String, FactThresholdDailyData> thresholds;
+
+  /// 数据体检结论（行情是否更新到目标交易日、计算层是否落后等），用于顶部新鲜度横幅。
+  final HealthReport? health;
+}
+
+class _DashboardPageState extends State<DashboardPage> {
+  String? _date;
+  bool _onlyAction = false;
+  String _query = '';
+  Future<_DashData>? _future;
+
+  /// 所选日的收盘价（代码 → 价格），用于明细里的参考委托价；缺失时显示「—」，不猜。
+  Map<String, double> _closes = const {};
+
+  @override
+  void initState() {
+    super.initState();
+    widget.controller.addListener(_onController);
+    _reload();
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_onController);
+    super.dispose();
+  }
+
+  void _onController() {
+    if (!mounted || widget.controller.busy) return;
+    _reload();
+  }
+
+  void _reload() {
+    setState(() {
+      _future = _load();
+    });
+  }
+
+  Future<_DashData> _load() async {
+    final q = widget.controller.queries;
+    final tracked = await widget.controller.tracking.list();
+    final trackedCodes = {for (final t in tracked) t.code};
+    final dateCounts = await q.decisionDateCounts(limit: 250);
+    final dates = [for (final e in dateCounts) e.date];
+    String? date;
+    if (_date != null && dates.contains(_date)) {
+      date = _date;
+    } else if (dates.isNotEmpty) {
+      // 默认选「最新完整交易日」：所有追踪标的当日都有决策；盘中只有部分标的更新到当日时，
+      // 自动回退到上一个完整交易日，避免把 29/83 的盘中部分数据误读成当日结论。
+      final full = dateCounts.where((e) => tracked.isNotEmpty && e.count >= tracked.length);
+      if (full.isNotEmpty) {
+        date = full.first.date;
+      } else {
+        final recent = dateCounts.take(10).toList()
+          ..sort((a, b) {
+            final c = b.count.compareTo(a.count);
+            return c != 0 ? c : b.date.compareTo(a.date);
+          });
+        date = recent.first.date;
+      }
+    }
+    final hasGridHistory = await q.hasGridHistory();
+    final health = await widget.controller.health.check();
+    if (date == null) {
+      return _DashData(dates: dates, dateCounts: dateCounts, date: null, tracked: tracked, hasGridHistory: hasGridHistory, health: health);
+    }
+    // 只展示当前追踪范围（当前持仓 ∪ 手动添加）内的标的
+    final decs = (await q.decisionsOn(date)).where((d) => trackedCodes.contains(d.code)).toList();
+    final thr = await q.thresholdsOn(date);
+    _closes = await _loadCloses(date);
+    return _DashData(
+      dates: dates,
+      dateCounts: dateCounts,
+      date: date,
+      tracked: tracked,
+      hasGridHistory: hasGridHistory,
+      decisions: decs,
+      thresholds: thr,
+      health: health,
+    );
+  }
+
+  /// 该交易日的收盘价（与「盘后简报」参考价同口径：fact_quote_adj.raw_close）。
+  Future<Map<String, double>> _loadCloses(String date) async {
+    try {
+      return await widget.controller.queries.rawClosesOn(date);
+    } catch (_) {
+      return const {};
+    }
+  }
+
+  Future<void> _openAddDialog() async {
+    if (widget.controller.busy) return;
+    final trackedCodes = await widget.controller.tracking.trackedCodes();
+    if (!mounted) return;
+    final picked = await showDialog<SymbolSuggestion>(
+      context: context,
+      builder: (_) => AddTrackedDialog(controller: widget.controller, trackedCodes: trackedCodes),
+    );
+    if (picked != null) await widget.controller.addTrackedFromSearch(picked);
+  }
+
+  Future<void> _openIndexLink() async {
+    if (widget.controller.busy) return;
+    await showDialog<void>(
+      context: context,
+      builder: (_) => IndexLinkDialog(controller: widget.controller),
+    );
+    _reload();
+  }
+
+  Future<void> _confirmRemove(TrackedInstrumentView v) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('移除追踪标的'),
+        content: Text('确认移除 ${v.code} ${v.name ?? ''}？\n\n移除后会重新计算追踪标的的指标/阈值/决策；若该标的日后重新产生持仓，会自动重新纳入。'),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('取消')),
+          FilledButton(onPressed: () => Navigator.of(ctx).pop(true), child: const Text('移除')),
+        ],
+      ),
+    );
+    if (ok == true) await widget.controller.removeTracked([v.code]);
+  }
+
+  /// 界面上当前可见的行（与表格使用同一套筛选，导出必须复用，避免导出与所见不一致）。
+  List<DecisionView> _visibleDecisions(List<DecisionView> decs) {
+    final q = _query.trim();
+    return decs.where((d) {
+      if (_onlyAction && !(d.dec.adjustFlag || d.dec.buildBaseFlag)) return false;
+      if (q.isEmpty) return true;
+      return d.code.contains(q) || d.name.contains(q);
+    }).toList();
+  }
+
+  /// 导出范围说明：写明筛选条件与行数，写到 XLSX 元信息里。
+  String _exportScopeLabel(int rows, int total) {
+    final parts = <String>[];
+    if (_onlyAction) parts.add('仅需调整/建底仓');
+    final q = _query.trim();
+    if (q.isNotEmpty) parts.add('搜索「$q」');
+    final scope = parts.isEmpty ? '全部标的' : parts.join(' · ');
+    return '$scope（导出 $rows/$total 行，与界面当前筛选一致）';
+  }
+
+  Future<void> _exportDecisions() async {
+    try {
+      final data = await _future;
+      if (data == null || data.date == null) {
+        if (mounted) showTopToast(context, '暂无决策数据可导出', isError: true);
+        return;
+      }
+      final rows = _visibleDecisions(data.decisions);
+      if (rows.isEmpty) {
+        if (mounted) showTopToast(context, '当前筛选下没有可导出的决策行（所选日共 ${data.decisions.length} 条）', isError: true);
+        return;
+      }
+      final meta = ExportMeta(
+        title: '决策台 · ${data.date}',
+        exportedAt: DateTime.now().toIso8601String(),
+        dataDate: data.date,
+        mode: 'v2（按当前默认参数）',
+        instrument: _exportScopeLabel(rows.length, data.decisions.length),
+      );
+      final table = ExportTable(
+        sheetName: '当日决策',
+        headers: const ['代码', '名称', '投资金额', '可用投资金额', '可用持仓', '每涨', '每跌', '买入量', '卖出量', '建底仓', '建底仓量', '调整网格'],
+        rows: [
+          for (final d in rows)
+            [
+              d.code, d.name, d.dec.investAmount, d.dec.availableInvestAmount, d.dec.availablePosition,
+              d.dec.upStep, d.dec.downStep, d.dec.buyOrderQty, d.dec.sellOrderQty,
+              d.dec.buildBaseFlag ? '是' : '否', d.dec.buildBaseQty, d.dec.adjustFlag ? '是' : '否',
+            ],
+        ],
+      );
+      final res = await widget.controller.exporter.export(format: ExportFormat.xlsx, baseName: '决策台_${data.date}', meta: meta, table: table);
+      await ExportService.revealInExplorer(res.path);
+      if (mounted) showTopToast(context, '已导出 ${res.rows} 行（当前筛选）');
+    } catch (e) {
+      if (mounted) showTopToast(context, '导出失败：${fmtError(e)}', isError: true);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // 窄屏（底部导航的手机/小窗）AppBar 放不下四个文字按钮，退化为图标按钮。
+    final narrow = MediaQuery.sizeOf(context).width < 720;
+    Widget action({
+      required IconData icon,
+      required String label,
+      required String tip,
+      required VoidCallback? onPressed,
+    }) {
+      final cb = onPressed;
+      return narrow
+          ? IconButton(tooltip: tip, onPressed: cb, icon: Icon(icon, size: 20))
+          : Tooltip(
+              message: tip,
+              child: TextButton.icon(
+                onPressed: cb,
+                icon: Icon(icon, size: 18),
+                label: Text(label),
+              ),
+            );
+    }
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('决策台'),
+        actions: [
+          ListenableBuilder(
+            listenable: widget.controller,
+            builder: (context, _) => action(
+              icon: Icons.add,
+              label: '添加标的',
+              tip: '在线搜索代码/名称/拼音后加入追踪',
+              onPressed: widget.controller.busy ? null : _openAddDialog,
+            ),
+          ),
+          ListenableBuilder(
+            listenable: widget.controller,
+            builder: (context, _) => action(
+              icon: Icons.article_outlined,
+              label: '盘后简报',
+              tip: '一页看今日动作清单（买入/卖出/建底仓 + 资金缺口）',
+              onPressed: widget.onOpenPage == null ? null : () => widget.onOpenPage!(NavPage.brief),
+            ),
+          ),
+          ListenableBuilder(
+            listenable: widget.controller,
+            builder: (context, _) => action(
+              icon: Icons.file_download_outlined,
+              label: '导出',
+              tip: '导出当前筛选结果（与界面可见行一致）',
+              onPressed: widget.controller.busy ? null : _exportDecisions,
+            ),
+          ),
+          // 低频/维护类操作收进「更多」，避免首屏五个入口平铺（新手不知道点哪个）
+          ListenableBuilder(
+            listenable: widget.controller,
+            builder: (context, _) {
+              final busy = widget.controller.busy;
+              return PopupMenuButton<String>(
+                tooltip: '更多',
+                enabled: !busy,
+                onSelected: (v) {
+                  switch (v) {
+                    case 'index':
+                      _openIndexLink();
+                    case 'help':
+                      if (widget.onOpenPage != null) {
+                        kHelpFocus.value = 'decision';
+                        widget.onOpenPage!(NavPage.help);
+                      }
+                  }
+                },
+                itemBuilder: (_) => const [
+                  PopupMenuItem(value: 'index', child: Text('维护对应指数 / 参考比例')),
+                  PopupMenuItem(value: 'help', child: Text('帮助：决策是怎么来的')),
+                ],
+              );
+            },
+          ),
+        ],
+      ),
+      body: Column(
+        children: [
+          // 先说自己有什么：这一行每隔一会儿就看一眼，比翻决策更常用。
+          PortfolioSnapshotBar(
+            controller: widget.controller,
+            onOpenPortfolio: widget.onOpenPage == null ? null : () => widget.onOpenPage!(NavPage.portfolio),
+          ),
+          // v1.0：数据新鲜度（流水 / 行情 / 决策）+ 紧凑同步入口；同步入口已从「更多」菜单移到这里。
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
+            child: FreshnessBar(controller: widget.controller, scope: '决策台', onRefreshPage: _reload),
+          ),
+          Expanded(
+            child: FutureBuilder<_DashData>(
+              future: _future,
+              builder: (context, snap) {
+                if (snap.hasError) return Center(child: Text('加载失败：${fmtError(snap.error)}'));
+                if (!snap.hasData) return const Center(child: CircularProgressIndicator());
+                final data = snap.data!;
+                final decCodes = {for (final d in data.decisions) d.code};
+                if (data.date == null) {
+                  return SingleChildScrollView(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      children: [
+                        _emptyView(context, noDecisionData: true),
+                        if (data.tracked.isNotEmpty) ...[
+                          const SizedBox(height: 8),
+                          _trackedPanel(context, data, decCodes: decCodes, currentDate: false),
+                        ],
+                      ],
+                    ),
+                  );
+                }
+                if (data.decisions.isEmpty) {
+                  return SingleChildScrollView(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      children: [
+                        _emptyView(context, noDecisionData: false),
+                        if (data.tracked.isNotEmpty) ...[
+                          const SizedBox(height: 8),
+                          _trackedPanel(context, data, decCodes: decCodes, currentDate: true),
+                        ],
+                      ],
+                    ),
+                  );
+                }
+                return _body(context, data);
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 数据新鲜度横幅：先说清「数据到哪天、能不能直接用、要动就点这里」，再谈表格细节。
+  Widget _freshnessBanner(BuildContext context, _DashData data) {
+    final tt = Theme.of(context).textTheme;
+    final cs = Theme.of(context).colorScheme;
+    final h = data.health;
+    if (h == null) return const SizedBox.shrink();
+    HealthItem? quote;
+    for (final i in h.items) {
+      if (i.key == 'quote_missing') quote = i;
+    }
+    final (Color bg, Color fg, IconData icon, String head, String body) = switch (h.worst) {
+      HealthLevel.error => (
+          cs.errorContainer,
+          cs.onErrorContainer,
+          Icons.error_outline,
+          '数据有问题，结果可能不可用',
+          h.topIssue?.message ?? '请到「数据管理 → 数据体检」查看原因',
+        ),
+      HealthLevel.warn => (
+          StatusColors.watchBg,
+          StatusColors.watchFg,
+          Icons.warning_amber_outlined,
+          '数据不是最新的（${h.issues.length} 项待处理）',
+          h.topIssue?.message ?? '',
+        ),
+      HealthLevel.ok => (
+          StatusColors.goodBg,
+          StatusColors.goodFg,
+          Icons.verified_outlined,
+          '数据可用',
+          '${quote?.message ?? ''}，下表决策基于 ${data.date} 收盘数据',
+        ),
+    };
+    final busy = widget.controller.busy;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
+      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(10)),
+      child: Row(
+        children: [
+          Icon(icon, size: 20, color: fg),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(head, style: tt.bodyMedium?.copyWith(color: fg, fontWeight: FontWeight.w700)),
+                if (body.isNotEmpty) Text(body, style: tt.bodySmall?.copyWith(color: fg)),
+              ],
+            ),
+          ),
+          if (h.worst != HealthLevel.ok) ...[
+            TextButton(
+              onPressed: busy ? null : () => widget.controller.syncAndCalc(),
+              child: const Text('立即同步并计算'),
+            ),
+            if (widget.onOpenPage != null)
+              TextButton(
+                onPressed: () => widget.onOpenPage!(NavPage.data),
+                child: const Text('看体检详情'),
+              ),
+          ] else if (widget.onOpenPage != null)
+            TextButton(
+              onPressed: () => widget.onOpenPage!(NavPage.data),
+              child: const Text('数据体检'),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _emptyView(BuildContext context, {required bool noDecisionData}) {
+    final tt = Theme.of(context).textTheme;
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.inbox_outlined, size: 56),
+            const SizedBox(height: 12),
+            Text(noDecisionData ? '还没有决策数据' : '当前追踪的标的还没有决策数据'),
+            const SizedBox(height: 8),
+            Text(
+              noDecisionData
+                  ? '还没有决策数据。任选一种开始：\n'
+                      '① 点下方「添加标的」搜几只你关注的票 —— 不需要任何文件就能出决策；\n'
+                      '② 有交易记录想贴合实际持仓：到「数据管理」导入 Excel（可用模板）；\n'
+                      '③ 想先看效果：到「数据管理」点「一键体验」，用 3 只常见 ETF 跑一遍。\n'
+                      '行情与交易日历由公开行情接口自动获取，无需导入。'
+                  : '只有「追踪中」的标的才会生成阈值与决策。请点右上角「添加标的」搜索关注标的，'
+                      '或到「数据管理」同步行情并重新计算。',
+              style: tt.bodySmall,
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 14),
+            Wrap(
+              spacing: 12,
+              runSpacing: 8,
+              alignment: WrapAlignment.center,
+              children: [
+                FilledButton.icon(
+                  onPressed: _openAddDialog,
+                  icon: const Icon(Icons.add, size: 18),
+                  label: const Text('添加标的'),
+                ),
+                if (widget.onOpenPage != null)
+                  OutlinedButton.icon(
+                    onPressed: () => widget.onOpenPage!(NavPage.data),
+                    icon: const Icon(Icons.storage_outlined, size: 18),
+                    label: const Text('去数据管理（导入交易流水 / 同步并计算）'),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// 追踪中但当前交易日暂无决策的标的（如刚添加、尚未同步到行情 / 尚未计算）。
+  Widget _trackedPanel(
+    BuildContext context,
+    _DashData data, {
+    required Set<String> decCodes,
+    required bool currentDate,
+  }) {
+    final tt = Theme.of(context).textTheme;
+    final pending = data.tracked.where((t) => !decCodes.contains(t.code)).toList();
+    if (pending.isEmpty) return const SizedBox.shrink();
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              currentDate
+                  ? '追踪中但当前交易日（${data.date}）暂无决策的标的（${pending.length}）'
+                  : '已追踪但尚无决策的标的（${pending.length}）',
+              style: tt.titleSmall,
+            ),
+            const SizedBox(height: 4),
+            Text(
+              currentDate
+                  ? '可能尚未同步行情、上市晚于该交易日或行情不足；可移除不需要的标的。'
+                  : '请到「数据管理」同步交易日历与行情并计算；或移除不需要的标的。',
+              style: tt.bodySmall,
+            ),
+            const SizedBox(height: 8),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: DataTable(
+                headingRowHeight: 36,
+                dataRowMinHeight: 34,
+                dataRowMaxHeight: 40,
+                columnSpacing: 18,
+                columns: const [
+                  DataColumn(label: Text('代码')),
+                  DataColumn(label: Text('名称')),
+                  DataColumn(label: Text('类型 / 方式')),
+                  DataColumn(label: Text('来源')),
+                  DataColumn(label: Text('当前持仓'), numeric: true),
+                  DataColumn(label: Text('操作')),
+                ],
+                rows: [
+                  for (final v in pending)
+                    DataRow(cells: [
+                      DataCell(Text(v.code)),
+                      DataCell(Text(v.name ?? '—')),
+                      DataCell(Text('${v.investType ?? '—'} / ${v.investWay ?? '—'}')),
+                      DataCell(_sourceChip(v)),
+                      DataCell(Text(v.isHeld ? fmtQty(v.heldQty) : '—')),
+                      DataCell(_removeCell(v)),
+                    ]),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _sourceChip(TrackedInstrumentView v) {
+    if (v.isHeld) {
+      return const Chip(
+        avatar: Icon(Icons.lock_outline, size: 14),
+        label: Text('持仓中·锁定', style: TextStyle(fontSize: 11)),
+        visualDensity: VisualDensity.compact,
+        padding: EdgeInsets.zero,
+      );
+    }
+    return const Chip(
+      label: Text('手动添加', style: TextStyle(fontSize: 11)),
+      visualDensity: VisualDensity.compact,
+      padding: EdgeInsets.zero,
+    );
+  }
+
+  Widget _removeCell(TrackedInstrumentView v) {
+    if (v.isHeld) {
+      return const Tooltip(message: '当前持仓的标的不可移除', child: Icon(Icons.lock, size: 16));
+    }
+    return TextButton(
+      onPressed: widget.controller.busy ? null : () => _confirmRemove(v),
+      style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+      child: const Text('移除'),
+    );
+  }
+
+  Widget _body(BuildContext context, _DashData data) {
+    final tt = Theme.of(context).textTheme;
+    final decs = data.decisions;
+    final decCodes = {for (final d in decs) d.code};
+    final byCode = {for (final t in data.tracked) t.code: t};
+    final filtered = _visibleDecisions(decs);
+
+    final buildCount = decs.where((d) => d.dec.buildBaseFlag).length;
+    final actionCount = decs.where((d) => d.dec.adjustFlag || d.dec.buildBaseFlag).length;
+    final buyCount = decs.where((d) => (d.dec.buyOrderQty ?? 0) > 0).length;
+    final sellCount = decs.where((d) => (d.dec.sellOrderQty ?? 0) > 0).length;
+    final heldCount = data.tracked.where((t) => t.isHeld).length;
+    final manualCount = data.tracked.where((t) => t.isManual && !t.isHeld).length;
+    double? sumInvest;
+    for (final d in decs) {
+      if (d.dec.investAmount != null) sumInvest = (sumInvest ?? 0) + d.dec.investAmount!;
+    }
+    final latestDate = data.dates.isNotEmpty ? data.dates.first : null;
+    final missingCount = data.tracked.where((t) => !decCodes.contains(t.code)).length;
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _freshnessBanner(context, data),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 12,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              SizedBox(
+                width: 280,
+                child: DropdownButtonFormField<String>(
+                  key: ValueKey('date-${data.date}'),
+                  initialValue: data.date,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: '交易日（决策覆盖/追踪数）', isDense: true, border: OutlineInputBorder()),
+                  items: [
+                    for (final e in data.dateCounts)
+                      DropdownMenuItem(
+                        value: e.date,
+                        child: Text(
+                          '${e.date}（决策 ${e.count}/${data.tracked.length}）${e.count >= data.tracked.length ? '' : ' · 部分更新'}',
+                        ),
+                      ),
+                  ],
+                  onChanged: (v) {
+                    setState(() => _date = v);
+                    _reload();
+                  },
+                ),
+              ),
+              SizedBox(
+                width: 220,
+                child: TextField(
+                  decoration: const InputDecoration(labelText: '搜索代码/名称', isDense: true, border: OutlineInputBorder(), prefixIcon: Icon(Icons.search, size: 18)),
+                  onChanged: (v) => setState(() => _query = v),
+                ),
+              ),
+              FilterChip(
+                label: Text('只看需调整/建底仓（$actionCount）'),
+                selected: _onlyAction,
+                onSelected: (v) => setState(() => _onlyAction = v),
+              ),
+              if (data.date != latestDate)
+                Text('最新交易日：$latestDate', style: tt.bodySmall),
+            ],
+          ),
+          if (!data.hasGridHistory)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                '提示：还没有采纳过网格建议版本，所以现在没有「上期网格」可比，有买卖量的标的都会标成「需调整」（首期建网格）。'
+                '到「建议版本」生成并采纳后，这里才会显示相对上期的变化。',
+                style: tt.bodySmall,
+              ),
+            ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 12,
+            runSpacing: 12,
+            children: [
+              _StatCard(
+                title: '今天要动',
+                value: '$actionCount',
+                sub: '买入 $buyCount · 卖出 $sellCount · 建底仓 $buildCount · 共 ${decs.length} 条决策',
+              ),
+              _StatCard(
+                title: '本期投资金额合计',
+                value: fmtMoney(sumInvest),
+                sub: '追踪 ${data.tracked.length} 只（持仓 $heldCount · 手动 $manualCount）',
+                termId: 'investAmount',
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          if (missingCount > 0) ...[
+            _trackedPanel(context, data, decCodes: decCodes, currentDate: true),
+            const SizedBox(height: 12),
+          ],
+          Card(
+            child: SizedBox(
+              width: double.infinity,
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: DataTable(
+                  headingRowHeight: 46,
+                  dataRowMinHeight: 38,
+                  dataRowMaxHeight: 44,
+                  columnSpacing: 18,
+                  columns: const [
+                    DataColumn(label: Text('代码')),
+                    DataColumn(label: Text('名称')),
+                    DataColumn(label: Text('最新收益'), numeric: true),
+                    DataColumn(label: Text('年化'), numeric: true),
+                    DataColumn(label: LabelWithTip(text: '投资金额', termId: 'investAmount')),
+                    DataColumn(label: LabelWithTip(text: '可用金额', termId: 'availableAmount'), numeric: true),
+                    DataColumn(label: LabelWithTip(text: '可用仓位', termId: 'availablePosition'), numeric: true),
+                    DataColumn(label: LabelWithTip(text: '每涨', termId: 'step'), numeric: true),
+                    DataColumn(label: LabelWithTip(text: '每跌', termId: 'step'), numeric: true),
+                    DataColumn(label: Text('买入量'), numeric: true),
+                    DataColumn(label: Text('卖出量'), numeric: true),
+                    DataColumn(label: Text('标签')),
+                    DataColumn(label: Text('来源')),
+                    DataColumn(label: Text('操作')),
+                  ],
+                  rows: [
+                    for (final d in filtered)
+                      DataRow(
+                        onSelectChanged: (_) => _showDetail(context, d, data.thresholds[d.code]),
+                        cells: [
+                          DataCell(Text(d.code)),
+                          DataCell(Text(d.name)),
+                          DataCell(Text(fmtPct(d.dec.payloadJson == null ? null : _d(_payload(d.dec.payloadJson)['latestReturnRate']), signed: true))),
+                          DataCell(Text(fmtPct(d.dec.payloadJson == null ? null : _d(_payload(d.dec.payloadJson)['annualizedReturn']), signed: true))),
+                          DataCell(Text(fmtMoney(d.dec.investAmount))),
+                          DataCell(Text(fmtMoney(d.dec.availableInvestAmount))),
+                          DataCell(Text(fmtPct(d.dec.availablePosition))),
+                          DataCell(Text(fmtPct(d.dec.upStep))),
+                          DataCell(Text(fmtPct(d.dec.downStep))),
+                          DataCell(Text(fmtQty(d.dec.buyOrderQty))),
+                          DataCell(Text(fmtQty(d.dec.sellOrderQty))),
+                          DataCell(_tags(d.dec)),
+                          DataCell(byCode[d.code] == null ? const Text('—') : _sourceChip(byCode[d.code]!)),
+                          DataCell(byCode[d.code] == null ? const Text('—') : _removeCell(byCode[d.code]!)),
+                        ],
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            '共 ${filtered.length} 行（追踪 ${data.tracked.length} 只 · 所选日决策 ${decs.length} 条'
+            '${_onlyAction ? ' · 已筛选 ${filtered.length}/${decs.length}' : ''}'
+            '${missingCount > 0 ? ' · ${data.date} 尚未更新 $missingCount 只' : ''}）；点击行（“操作”列除外）查看阈值与决策明细。',
+            style: tt.bodySmall,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _tags(FactDecisionDailyData dec) {
+    final chips = <Widget>[];
+    if (dec.adjustFlag) {
+      chips.add(const Chip(label: Text('需调整', style: TextStyle(fontSize: 11)), visualDensity: VisualDensity.compact, padding: EdgeInsets.zero));
+    }
+    if (dec.buildBaseFlag) {
+      chips.add(const Chip(label: Text('建底仓', style: TextStyle(fontSize: 11)), visualDensity: VisualDensity.compact, padding: EdgeInsets.zero));
+    }
+    return Wrap(spacing: 4, children: chips);
+  }
+
+  void _showDetail(BuildContext context, DecisionView d, FactThresholdDailyData? thr) {
+    final dec = d.dec;
+    final dp = _payload(dec.payloadJson);
+    final tp = _payload(thr?.payloadJson);
+    final close = _closes[d.code];
+    final basePrice = _d(dp['basePositionPrice']);
+    final sum = summarizeDecision(
+      code: d.code,
+      name: d.name,
+      buildBase: dec.buildBaseFlag,
+      buyQty: dec.buyOrderQty,
+      sellQty: dec.sellOrderQty,
+      buildBaseQty: dec.buildBaseQty,
+      buildBaseAmount: dec.buildBaseAmount,
+      latestReturnRate: _d(dp['latestReturnRate']),
+      undervalueRatio: thr?.undervalueRatio,
+      close: close,
+      upStep: dec.upStep,
+      downStep: dec.downStep,
+      basePrice: basePrice,
+    );
+    final conclusion = sum.conclusion;
+    final cIcon = switch (sum.tone) {
+      DecisionTone.buildBase => Icons.foundation_outlined,
+      DecisionTone.sell => Icons.trending_up,
+      DecisionTone.buy => Icons.trending_down,
+      DecisionTone.none => Icons.check_circle_outline,
+    };
+    final orderLine = sum.orderLine;
+    final detailRows = <(String, String)>[
+      ('类型 / 方式', '${d.investType} / ${d.investWay}'),
+      ('收盘价', fmtPrice(close)),
+      ('投资金额', fmtNum(dec.investAmount, digits: 2)),
+      ('可用投资金额', fmtNum(dec.availableInvestAmount, digits: 2)),
+      ('可用仓位', fmtPct(dec.availablePosition)),
+      ('最近持仓收益率', fmtPct(_d(dp['latestReturnRate']), signed: true)),
+      ('增量收益率', fmtPct(_d(dp['incrementalReturn']), signed: true)),
+      ('年化增量收益率', fmtPct(_d(dp['annualizedReturn']), signed: true)),
+      ('上一统计日收益率', fmtPct(_d(dp['prevStatReturnRate']), signed: true)),
+      ('上一统计日最低收益率', fmtPct(_d(dp['prevStatMinReturnRate']), signed: true)),
+      ('84日平均可用金额', fmtNum(_d(dp['avgAvailableAmount84']))),
+      ('28日平均持仓数量', fmtQty(_d(dp['avgHoldQty28']))),
+      ('每下跌（加仓）', fmtPct(dec.downStep)),
+      ('每上涨（减仓）', fmtPct(dec.upStep)),
+      ('买入委托量', fmtQty(dec.buyOrderQty)),
+      ('卖出委托量', fmtQty(dec.sellOrderQty)),
+      ('需调整', dec.adjustFlag ? '是' : '否'),
+      ('建底仓', dec.buildBaseFlag ? '是' : '否'),
+      ('建底仓量 / 金额', '${fmtQty(dec.buildBaseQty)} / ${fmtMoney(dec.buildBaseAmount)}'),
+      ('建底仓价（上/基/下）', '${fmtPrice(_d(dp['upBasePositionPrice']))} / ${fmtPrice(basePrice)} / ${fmtPrice(_d(dp['downBasePositionPrice']))}'),
+      ('建底仓量（上/下）', '${fmtQty(_d(dp['upBuildQty']))} / ${fmtQty(_d(dp['downBuildQty']))}'),
+      ('— 阈值 —', ''),
+      ('最新计算股指低估比例 V', fmtPct(thr?.undervalueRatio)),
+      ('含价格低估比例 U', fmtPct(thr?.priceAdjUndervalue)),
+      ('止损阈值', fmtPct(thr?.stopLossThreshold)),
+      ('止盈阈值', fmtPct(thr?.takeProfitThreshold)),
+      ('基本止盈收益率差', fmtPct(thr?.baseProfitDiffThreshold)),
+      ('止盈收益率差阈值', fmtPct(tp['takeProfitRateDiff'] ?? thr?.takeProfitProfitDiffThreshold)),
+      ('减仓阈值', fmtPct(thr?.reduceThreshold)),
+      ('建底仓价格阈值', fmtPct(thr?.buildBasePriceThreshold)),
+    ];
+    showDialog<void>(
+      context: context,
+      builder: (ctx) {
+        final cs = Theme.of(ctx).colorScheme;
+        final tt = Theme.of(ctx).textTheme;
+        return AlertDialog(
+          title: Text('${d.code} ${d.name} · ${dec.date}'),
+          content: SizedBox(
+            width: 480,
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(color: cs.secondaryContainer, borderRadius: BorderRadius.circular(10)),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(cIcon, size: 20, color: cs.onSecondaryContainer),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('今日结论', style: tt.labelLarge?.copyWith(color: cs.onSecondaryContainer)),
+                              const SizedBox(height: 2),
+                              Text(conclusion, style: tt.bodyMedium?.copyWith(color: cs.onSecondaryContainer)),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (orderLine != null) ...[
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(child: SelectableText(orderLine, style: tt.bodyMedium)),
+                        IconButton(
+                          tooltip: '复制这一笔委托',
+                          visualDensity: VisualDensity.compact,
+                          icon: const Icon(Icons.copy_all_outlined, size: 18),
+                          onPressed: () => _copyOrder(orderLine),
+                        ),
+                      ],
+                    ),
+                    Text('参考价 = 收盘价 ×（1 ± 每涨/每跌），建底仓用决策基准价；只作挂单参考，不会自动下单。', style: tt.bodySmall),
+                  ],
+                  const SizedBox(height: 6),
+                  ExpansionTile(
+                    tilePadding: EdgeInsets.zero,
+                    childrenPadding: EdgeInsets.zero,
+                    title: Text('数字明细（阈值与中间值）', style: tt.bodyMedium),
+                    subtitle: Text('一般不需要看；对账或排错时展开。', style: tt.bodySmall),
+                    children: [
+                      for (final r in detailRows)
+                        if (r.$2.isEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 10, bottom: 4),
+                            child: Text(r.$1, style: TextStyle(fontWeight: FontWeight.bold, color: cs.primary)),
+                          )
+                        else
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 3),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                SizedBox(width: 170, child: Text(r.$1, style: tt.bodySmall)),
+                                Expanded(child: Text(r.$2)),
+                              ],
+                            ),
+                          ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            if (sum.kind != ActionKind.none)
+              FilledButton.icon(
+                onPressed: () {
+                  Navigator.of(ctx).pop();
+                  _recordFromDecision(sum);
+                },
+                icon: const Icon(Icons.edit_note, size: 18),
+                label: const Text('已按此单成交'),
+              ),
+            if (orderLine != null)
+              TextButton.icon(
+                onPressed: () => _copyOrder(orderLine),
+                icon: const Icon(Icons.copy_all_outlined, size: 16),
+                label: const Text('复制委托'),
+              ),
+            TextButton(
+              onPressed: sum.csv == null ? null : () => _copyOrder(sum.csv!),
+              child: const Text('复制为 CSV'),
+            ),
+            TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('关闭')),
+          ],
+        );
+      },
+    );
+  }
+
+  /// 「已按此单成交」：把决策卡的 方向 / 数量 / 参考价 / 代码 / 名称 带入「记一笔」弹窗，保存后自动重算。
+  /// 若成交价与参考价不同，在弹窗里改成交价即可；金额留空会按 数量 × 成交价 ± 费用 自动算。
+  Future<void> _recordFromDecision(DecisionSummary sum) async {
+    if (!mounted || widget.controller.busy) return;
+    final res = await showDialog<ManualTradeResult>(
+      context: context,
+      builder: (_) => ManualTradeDialog(controller: widget.controller, preset: sum),
+    );
+    if (!mounted || res == null) return;
+    showTopToast(context, res.message, isError: widget.controller.messageIsError);
+    if (res.recorded && !res.tracked && !widget.controller.messageIsError) {
+      final add = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text('${res.code} 不在追踪范围'),
+          content: SizedBox(
+            width: 400,
+            child: Text('这笔${res.name.isEmpty ? '' : ' ${res.name}'}的流水已记入账本，但该标的不在追踪范围，不会出现在决策台。\n\n是否把它加入追踪并重算？'),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('暂不')),
+            FilledButton(onPressed: () => Navigator.of(ctx).pop(true), child: const Text('加入追踪')),
+          ],
+        ),
+      );
+      if (add == true && mounted) {
+        await widget.controller.trackCode(res.code);
+        if (mounted) showTopToast(context, widget.controller.message ?? '', isError: widget.controller.messageIsError);
+      }
+    }
+  }
+
+  Future<void> _copyOrder(String text) async {
+    await Clipboard.setData(ClipboardData(text: text));
+    if (!mounted) return;
+    showTopToast(context, '已复制，可直接粘到券商 App');
+  }
+}
+
+class _StatCard extends StatelessWidget {
+  const _StatCard({required this.title, required this.value, required this.sub, this.termId});
+  final String title;
+  final String value;
+  final String sub;
+
+  /// 有术语 id 时在标题旁给一个就地解释入口。
+  final String? termId;
+
+  @override
+  Widget build(BuildContext context) {
+    final tt = Theme.of(context).textTheme;
+    return SizedBox(
+      width: 240,
+      child: Card(
+        margin: EdgeInsets.zero,
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Text(title, style: tt.bodySmall),
+                  if (termId != null) InfoTip(termId: termId!, label: title),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(value, style: tt.titleLarge?.copyWith(fontWeight: FontWeight.w600)),
+              const SizedBox(height: 4),
+              Text(sub, style: tt.bodySmall),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+Map<String, dynamic> _payload(String? s) {
+  if (s == null || s.isEmpty) return const {};
+  try {
+    final v = jsonDecode(s);
+    return v is Map<String, dynamic> ? v : const {};
+  } catch (_) {
+    return const {};
+  }
+}
+
+double? _d(Object? o) => o is num ? o.toDouble() : null;

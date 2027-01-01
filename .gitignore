@@ -1,0 +1,22 @@
+# build / tool
+app/build/
+dist/
+app/.dart_tool/
+app/.flutter-plugins*
+app/.metadata
+app/windows/flutter/ephemeral/
+app/macos/Flutter/ephemeral/
+app/android/.gradle/
+app/ios/Pods/
+packages/*/.dart_tool/
+packages/*/build/
+**/*.iml
+.idea/
+.vscode/
+*.log
+
+# analysis scratch（PBIX 解包副本 + venv + 草稿产物，整体不入库）
+_analysis/
+
+# PBIX 导出的迁移数据（个人品种清单/分组系数/家庭事件；本地保留，不入库）
+tools/migration_data/*.csv
