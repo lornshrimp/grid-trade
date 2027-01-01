@@ -15,7 +15,12 @@
 - 测试：`core_calc` 新增 T+0 同日买卖 4 条（**45 passed**）；`app` 新增 syncAndCalc 刷流水 1 条、其余展开 1 条（**57 passed**）；`data` 脱敏示例快照随表更新（**164 passed / 3 skipped**）；三侧 analyze 0 issue。本地库副本对账/验证脚本 `tool/diag_trades.dart`、`diag_ledger_qty.dart`、`verify_ledger_qty.dart` 留在 `packages/data/tool/`（只读）。
 
 ### Added
-- **v1.0 Wave 6 完成：全量验证与文档收尾（2027-01-01，`.kiro/specs/v1.0-ux-craft` 32/33，任务 6.1 自动化部分 / 6.2，见 `docs/07` 第 26 节）**：无代码改动，只做验证与文档同步。
+- **v1.0 收口：8 条复测补登 SEQ，`v1.0-ux-craft` 33/33（2027-01-01，第二轮桌面自动化重试，见 `docs/07` §26.3 / §26.5、`docs/ux-review-v1.0.md` 9.1 节）**：无代码改动，只做复测与文档。
+  - **复测结果**（Release 包 + `_analysis\ux-manual\` 库副本，原库只读）：任务 1（启动约 3 秒首屏齐全）SEQ 7、任务 2（「去处理」1 次点击进入深亏清单）7、任务 3（「更多同步方式 → 只检查交易流水」2 次点击、0 秒收据、未触发计算）7、任务 4（行 → 详情抽屉，全程不换页，`Esc` 可关）7、任务 8（客户区 800×600：底部导航 + 主按钮可见 + 各段无溢出）6 —— 均通过。
+  - **部分 / 未实测**：任务 7（`Tab` 焦点遍历、`F5` 分段进度、`Esc`、输入框 `Ctrl+A` 生效；`Ctrl+1..6` 与 `Ctrl+F` 在自动化按键下未触发、未定性，待真人键盘复核）SEQ 4；任务 5（「记一笔」新增 1 笔落库成功，随后 L2–L6 全量重建约 2 分 37 秒；「编辑 → 改回」二次实测因自动化通道失效未做）SEQ 4；任务 6 未实测（`freshness_test` 4 条覆盖，未评分）。
+  - **复测发现（记入 `docs/07` §26.5，未修）**：① 手工记账保存后全量重建约 2.5 分钟（忙碌文案写「约 1 分钟」），任务 5「无二次重算等待」不达标；② `Ctrl+数字` / `Ctrl+F` 快捷键真实键盘可达性待复核；③ 数据管理页「记一笔」入口靠后（约 4 屏）；④ 行情同步偶发 1 只失败属数据源。
+  - **文档**：`docs/07` §26.3 重写为复测表并新增 §26.5、`docs/ux-review-v1.0.md` 头部状态改「已落地（33/33）」+ 新增 9.1 节复测登记表、`README.md` / `AGENTS.md` / `docs/README.md` 同步为 33/33、`requirements.md` 头部改「已交付」、`tasks.md` 6.1 勾选并加第二轮实施注；`check-spec.ps1` 任务 33/33、0 错误 0 警告。
+- **v1.0 Wave 6 完成：全量验证与文档收尾（2027-01-01，第一轮，`.kiro/specs/v1.0-ux-craft` 当时 32/33，任务 6.1 自动化部分 / 6.2，见 `docs/07` 第 26 节）**：无代码改动，只做验证与文档同步。
   - **三侧验证**：`packages/core_calc` analyze 0 issue / **45 passed**（含 L3 对拍 345,032 单元格 0 失败）；`packages/data` analyze 0 issue / **187 passed / 3 skipped**；`app` analyze 0 issue / **122 passed**。
   - **红线自查**：`schemaVersion` 仍为 3（`database.dart` 自开源发布以来无改动、无新增迁移）；`app/pubspec.yaml` / `pubspec.lock` / `packages/*/pubspec.yaml` 无改动（v1.0 全程未引入第三方依赖）。
   - **真实库副本试跑**（原库只读）：复制 `grid_trade.sqlite` 与其 `.key` 到 `_analysis\ux-manual\`（已 gitignore），`GRID_TRADE_DB` 指向副本运行 Release 包。实测启动约 3 秒即见三级新鲜度条（流水 / 行情 / 决策均为 12-31「已是最新」）+ 4 张主数字卡 + 下一步入口，状态条同时显示「正在同步行情并计算…下面先显示上一次的结果」，首屏不被阻塞；启动自动检查流水新增 6 笔、跳过重复 约 1.6 万笔、扫描交割单 4 个文件后增量重算，收据可关闭。
