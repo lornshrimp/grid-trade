@@ -450,3 +450,19 @@
 - 当前决定：默认按建议执行。
 - 状态：默认采用（待评估）
 - 影响范围与修改点：`packages/data/lib/src/review/review_queries.dart`（`ReviewAccount` / `reviewAccountLabel` / `reviewAccountKey` / `parseReviewAccountKey` / `_addAccountFilter`、`accountsOf([code])`、`positionReview / sellIncrementReview / efficiencyReview / processRows / positionSeries / sellSeries` 参数与过滤）；`app/lib/src/pages/review_page.dart`（`_account` + `_kAll`、两个下拉显式「全部」项与 `Key('review-code-filter')` / `Key('review-account-filter')`、`_reload` 账户回落、导出范围标签）；测试 `packages/data/test/review_queries_test.dart`、`app/test/review_page_test.dart`；文档 `docs/07` §26.9、`docs/ux-review-v1.0.md` §14、`CHANGELOG.md`、`AGENTS.md`。
+
+## DEC-028 复盘看板遵守「忽略的证券代码」：被忽略且未手动添加的代码从复盘全部视图隐藏（账本 / 组合页持仓不变）
+
+- 日期：2027-01-01
+- 阶段：产品 / 体验（v1.0.5 人工试用反馈）
+- 来源：用户「为什么账户里会有一个『示例券商』，然后选择了之后显示的是 940018 这个证券？我不是在设置里明确将 940018 排除了吗？」
+- 需要决定什么：复盘看板是否遵守忽略清单；被忽略的代码在复盘的「账户」下拉里怎么处理（独立账户整条消失还是账户保留）；共用账户里被忽略标的的账本行是否也隐藏；账本 / 组合页是否跟着删或隐藏；保存忽略清单后已打开的页面如何生效。
+- 为什么需要拍板：940018 是已进账本的真实持仓（6 笔流水、约 3,315 份），忽略只作用于「取行情 / 算指标决策」一侧（`IgnoredCodesService` 头注释的语义边界）；复盘是网格复盘，被忽略的标的不取行情、没有指标与决策，留在复盘里只会出现无意义的空列（贵不贵 / 效率 / 计算过程全空），且用户明确认为「排除了就不该出现」。
+- 备选方案：
+  - A（采用）：数据层新增 `ReviewQueries.hiddenCodes()` = 忽略清单 − 手动添加，所有复盘查询（标的与账户下拉、持仓收益、售出与增量、投资效率、持仓与售出趋势、计算过程、价格与估值）统一追加 `code NOT IN (隐藏集合)`；只有被忽略代码的账户从下拉消失；共用账户保留但只隐藏被忽略标的的行；账本 L2/L3、组合页持仓与市值、历史数据都不动；`saveAutoSyncSettings` 在忽略清单变化时 `revision++` 让已打开页面立刻重取。
+  - B. 只在复盘账户/标的下拉隐藏、表格数据不动：选「全部」时仍出现 940018 的行，用户仍会看到它。
+  - C. 从 `dim_accounts` / 流水里删除被忽略代码：破坏真实持仓与账本恒等式，组合页市值与成本也会变，超出「排除取行情」的边界。
+- 我的建议（默认执行）：A。
+- 当前决定：默认按建议执行。
+- 状态：默认采用（待评估）
+- 影响范围与修改点：`packages/data/lib/src/review/review_queries.dart`（`hiddenCodes` / `_addHiddenFilter`、`reviewInstruments` / `accountsOf` / `positionReview` / `sellIncrementReview` / `efficiencyReview` / `positionSeries` / `sellSeries` / `processRows` / `marketReview`）；`app/lib/src/app_controller.dart`（`saveAutoSyncSettings` 忽略清单变化时 `revision++`）；测试 `packages/data/test/review_queries_test.dart`、`app/test/review_page_test.dart`；文档 `docs/07` §26.10、`docs/ux-review-v1.0.md` §15、`CHANGELOG.md`、`AGENTS.md`。

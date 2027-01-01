@@ -82,6 +82,43 @@ void main() {
     expect(find.textContaining('全部标的 · 全部账户'), findsOneWidget);
   });
 
+  testWidgets('复盘看板：加入忽略清单的证券从账户与标的下拉消失，保存设置后立即生效', (tester) async {
+    final db = AppDatabase.memory();
+    addTearDown(db.close);
+    await db.customStatement("INSERT INTO dim_instruments (code, name, invest_type, invest_way, is_active, is_invested) VALUES ('510300', '沪深300ETF', '基金', '场内', 1, 1), ('940018', '示例货基A', '基金', '场外', 1, 0)");
+    // 「示例券商」下只有被忽略的 940018 一只
+    await db.customStatement("INSERT INTO dim_accounts (id, holder, channel, code) VALUES (1, '爸爸', '证券', '510300'), (2, '爸爸', '示例券商', '940018')");
+    await db.customStatement("INSERT INTO fact_position_daily (account_id, date, holding_qty, open_avg_cost, invest_cost, balance, sell_cost, sell_profit, today_avg_price) VALUES (1, '2026-01-04', 1000, 3.8, 3800, 3600, 0, 0, 3.6), (2, '2026-01-04', 500, 1.0, 500, 510, 0, 0, 1.02)");
+    tester.view.physicalSize = const Size(1600, 1000);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final c = AppController(db);
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: ReviewPage(controller: c))));
+    await tester.pumpAndSettle();
+    // 未忽略时：两个账户都在；选「爸爸 · 示例券商」能看到它唯一的持仓 940018
+    await tester.tap(find.byKey(const Key('review-account-filter')));
+    await tester.pumpAndSettle();
+    expect(find.text('爸爸 · 示例券商'), findsWidgets);
+    await tester.tap(find.text('爸爸 · 示例券商').last);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('940018'), findsWidgets);
+
+    // 在设置里排除 940018 → 控制器 revision 变化 → 已打开的复盘页自动重取
+    await c.saveAutoSyncSettings(const TradeAutoSyncSettings(excludedCodes: {'949999', '940018'}));
+    await tester.pumpAndSettle();
+    expect(find.text('爸爸 · 示例券商'), findsNothing);
+    expect(find.textContaining('940018'), findsNothing);
+    expect(find.text('爸爸 · 证券'), findsWidgets);
+    // 已选账户不在新选项内 → 自动退回「全部账户」
+    expect(find.textContaining('全部标的 · 全部账户'), findsOneWidget);
+    // 标的选项：只剩未被忽略的 510300（打开下拉确认菜单项）
+    await tester.tap(find.byKey(const Key('review-code-filter')));
+    await tester.pumpAndSettle();
+    expect(find.text('510300 沪深300ETF'), findsWidgets);
+    expect(find.textContaining('940018'), findsNothing);
+  });
+
   test('计算过程列名已中文化，且覆盖 processColumns 全部字段', () {
     // 表头与导出共用同一套标签，避免再出现 close / macdPct / pos2y 这类内部字段名
     expect(processColumnLabel('close'), '收盘价(前复权)');

@@ -12,6 +12,10 @@
   - **测试**：`data` 新增 `adopt_decision_test` 3 例（**202 passed / 3 skipped**）；`app` 新增 1 例并更新 `navigation_test` 键名（**129 passed**）；`data` `dart analyze lib test` 与 `app` `flutter analyze` 均 0 issue。
 
 ### Fixed
+- **v1.0.5 复盘看板遵守忽略清单（2027-01-01，见 `docs/07` §26.10、DEC-028）**：不改表结构（`schemaVersion` 仍 3）、不改账本 L2/L3 与组合页持仓、不重算。
+  - **被忽略的证券不再出现在复盘**：真实库里被忽略的 940018 仍是一条真实持仓（6 笔流水、约 3,315 份），但忽略清单只让它「不取行情 / 不算指标与决策」，复盘查询原来读全表 `dim_accounts`，导致账户下拉出现只持有它的「示例券商」、表格出现 940018。`ReviewQueries` 新增 `hiddenCodes()`（忽略清单 − 手动添加进追踪的代码，手动添加优先）与 `_addHiddenFilter`，接入 `reviewInstruments`、`accountsOf([code])`、`positionReview`、`sellIncrementReview`、`efficiencyReview`、`positionSeries`、`sellSeries`、`processRows`、`marketReview`；只有被忽略代码的账户从下拉消失，共用账户保留但只隐藏那只标的的行。
+  - **保存忽略清单立即生效**：`AppController.saveAutoSyncSettings` 在忽略清单变化时（`applyIgnoredChange` 之后）`revision++` + `notifyListeners()`，挂在 `IndexedStack` 里的复盘页 / 决策台自动重取；已选账户不在新选项内时回落「全部账户」。
+  - **测试**：`data` 新增 `review_queries_test` 1 例（**204 passed / 3 skipped**）；`app` 新增 `review_page_test` 1 例（**131 passed**）；两侧 analyze 0 issue。
 - **v1.0.4 复盘看板账户语义与「全部」选项（2027-01-01，见 `docs/07` §26.9、DEC-027）**：不改表结构（`schemaVersion` 仍 3）、不新增依赖、不改计算口径、历史库无需重算。
   - **账户 = 投资人 × 券商（去掉标的代码）**：`packages/data/lib/src/review/review_queries.dart` 新增 `ReviewAccount`、`reviewAccountLabel`、`reviewAccountKey`、`parseReviewAccountKey`；`accountsOf([code])` 改 `SELECT DISTINCT holder, channel FROM dim_accounts [WHERE code = ?]`，选项值改为账户 key、标签不再带标的代码；私有 `_addAccountFilter` 按 `p.account_id IN (SELECT id FROM dim_accounts WHERE holder = ? AND channel = ?)` 过滤（该账户下所有标的），覆盖 `positionReview / sellIncrementReview / efficiencyReview（新增 account 参数）/ positionSeries / sellSeries`；`processRows` 删除无用的 `accountId` 参数；持仓收益表「账户」列与导出改用 `reviewAccountLabel`，与组合页「按账户」分布口径一致。
   - **标的 / 账户下拉可切回「全部」**：`app/lib/src/pages/review_page.dart` 两个 `DropdownButton` 显式加首项「全部标的」「全部账户」（`Key('review-code-filter')` / `Key('review-account-filter')`），选回首项即清空筛选；`_account` 取代 `_accountId`（存账户 key）；账户列表不再随标的联动，切换标的保留已选账户；已选账户不在选项内时自动回落全部。

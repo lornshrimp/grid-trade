@@ -5,6 +5,8 @@ import 'dart:convert';
 
 import 'package:drift/drift.dart';
 
+import '../calc/ignored_codes.dart';
+import '../calc/tracking_service.dart';
 import '../database.dart';
 
 class ReviewOption {
@@ -195,27 +197,41 @@ class ReviewQueries {
   ];
 
   Future<List<ReviewOption>> reviewInstruments() async {
+    final hidden = await hiddenCodes();
+    final hiddenCond = hidden.isEmpty ? '' : 'AND i.code NOT IN (${List.filled(hidden.length, '?').join(', ')})';
     final rows = await db.customSelect(
       '''SELECT i.code AS code, COALESCE(i.name, i.code) AS name
          FROM dim_instruments i
-         WHERE i.code IN (SELECT code FROM tracked_instruments)
+         WHERE (i.code IN (SELECT code FROM tracked_instruments)
             OR i.code IN (SELECT a.code FROM dim_accounts a JOIN fact_position_daily p ON p.account_id = a.id WHERE p.holding_qty > 0)
-            OR i.code IN (SELECT code FROM fact_decision_daily)
+            OR i.code IN (SELECT code FROM fact_decision_daily))
+           $hiddenCond
          ORDER BY i.code''',
+      variables: [for (final c in hidden) Variable<String>(c)],
     ).get();
     return [for (final r in rows) ReviewOption(r.read<String>('code'), '${r.read<String>('code')} ${r.read<String>('name')}')];
   }
 
   /// 账户选项（投资人 × 券商，不含标的代码）。[code] 给了就只列持有过该标的的账户；
   /// 不给（复盘页默认）列全部账户，切换标的时已选账户依然有效。
+  ///
+  /// 与其它复盘查询一样排除 [hiddenCodes]：名单里只有被忽略代码的账户（如只持有 940018 的
+  /// 场外基金账户）不会出现在下拉里。
   Future<List<ReviewOption>> accountsOf([String? code]) async {
-    final hasCode = code != null && code.isNotEmpty;
+    final where = <String>[];
+    final vars = <Variable>[];
+    if (code != null && code.isNotEmpty) {
+      where.add('a.code = ?');
+      vars.add(Variable<String>(code));
+    }
+    await _addHiddenFilter(where, vars, 'a.code');
+    final w = where.isEmpty ? '' : 'WHERE ${where.join(' AND ')}';
     final rows = await db.customSelect(
       '''SELECT DISTINCT a.holder AS holder, a.channel AS channel
          FROM dim_accounts a
-         ${hasCode ? 'WHERE a.code = ?' : ''}
+         $w
          ORDER BY a.holder, a.channel''',
-      variables: hasCode ? [Variable<String>(code)] : const [],
+      variables: vars,
     ).get();
     return [
       for (final r in rows)
@@ -224,6 +240,26 @@ class ReviewQueries {
           reviewAccountLabel(r.read<String>('holder'), r.read<String>('channel')),
         ),
     ];
+  }
+
+  /// 复盘看板里应当隐藏的代码：列在「忽略的证券代码」里、且没有被手动添加进追踪（手动添加优先）。
+  ///
+  /// 忽略清单（数据管理 → 自动同步交易流水）本来就让该代码不取行情、不算指标与决策；
+  /// 复盘看板与决策台保持同一口径 —— 被忽略的证券不出现在标的 / 账户下拉、持仓收益、售出与
+  /// 效率、趋势、计算过程与价格估值里。账本（L2/L3）与组合页持仓照常保留，不改任何历史数据。
+  Future<Set<String>> hiddenCodes() async {
+    final ignored = await IgnoredCodesService(db).codes();
+    if (ignored.isEmpty) return const {};
+    final manual = await TrackingService(db).manualCodes();
+    return ignored.difference(manual);
+  }
+
+  /// 把 [hiddenCodes] 拼成 `col NOT IN (?, ...)` 条件（没有可隐藏的代码时不加条件）。
+  Future<void> _addHiddenFilter(List<String> where, List<Variable> vars, String col) async {
+    final hidden = await hiddenCodes();
+    if (hidden.isEmpty) return;
+    where.add('$col NOT IN (${List.filled(hidden.length, '?').join(', ')})');
+    vars.addAll([for (final c in hidden) Variable<String>(c)]);
   }
 
   /// 账户筛选：命中的是「同持有人 + 同渠道」在 `dim_accounts` 里的全部行（该账户下所有标的）。
@@ -248,6 +284,7 @@ class ReviewQueries {
       vars.add(Variable<String>(code));
     }
     _addAccountFilter(where, vars, account);
+    await _addHiddenFilter(where, vars, 'a.code');
     if (endDate != null && endDate.isNotEmpty) {
       where.add('p.date <= ?');
       vars.add(Variable<String>(endDate));
@@ -296,6 +333,7 @@ class ReviewQueries {
       where.add('d.date <= ?');
       vars.add(Variable<String>(endDate));
     }
+    await _addHiddenFilter(where, vars, 'd.code');
     final w = where.isEmpty ? '' : 'WHERE ${where.join(' AND ')}';
     final rows = await db.customSelect('''
       SELECT d.code, COALESCE(i.name, d.code) AS name, d.date, d.payload_json,
@@ -382,6 +420,7 @@ class ReviewQueries {
       vars.add(Variable<String>(code));
     }
     _addAccountFilter(where, vars, account);
+    await _addHiddenFilter(where, vars, 'a.code');
     if (startDate != null && startDate.isNotEmpty) {
       where.add('p.date >= ?');
       vars.add(Variable<String>(startDate));
@@ -446,6 +485,7 @@ class ReviewQueries {
       vars.add(Variable<String>(code));
     }
     _addAccountFilter(where, vars, account);
+    await _addHiddenFilter(where, vars, 'a.code');
     if (endDate != null && endDate.isNotEmpty) {
       where.add('p.date <= ?');
       vars.add(Variable<String>(endDate));
@@ -507,6 +547,7 @@ class ReviewQueries {
       where.add('d.date <= ?');
       vars.add(Variable<String>(endDate));
     }
+    await _addHiddenFilter(where, vars, 'd.code');
     final w = where.isEmpty ? '' : 'WHERE ${where.join(' AND ')}';
     // 先取日期范围：区间起点按交易日（fact_indicator_daily）过滤，再拼宽表。
     final rows = await db.customSelect('''
@@ -628,6 +669,7 @@ extension ReviewSeriesQueries on ReviewQueries {
       vars.add(Variable<String>(code));
     }
     _addAccountFilter(where, vars, account);
+    await _addHiddenFilter(where, vars, 'a.code');
     if (startDate != null && startDate.isNotEmpty) {
       where.add('p.date >= ?');
       vars.add(Variable<String>(startDate));
@@ -736,6 +778,7 @@ extension ReviewSeriesQueries on ReviewQueries {
       vars.add(Variable<String>(code));
     }
     _addAccountFilter(where, vars, account);
+    await _addHiddenFilter(where, vars, 'a.code');
     if (startDate != null && startDate.isNotEmpty) {
       where.add('p.date >= ?');
       vars.add(Variable<String>(startDate));

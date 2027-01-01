@@ -197,4 +197,83 @@ void main() {
     final dadSellSeries = await q.sellSeries(code: null, account: dadKey, startDate: '2026-01-03', endDate: '2026-01-04');
     expect(dadSellSeries.fold<double>(0, (s, e) => s + (e.value ?? 0)), 210);
   });
+
+  test('忽略清单里的代码不进复盘：标的 / 账户下拉与各表都不出现，手动添加后照常显示', () async {
+    // 940018：被忽略、且在「示例券商」下只有它一只（模拟真实库：示例券商账户该从账户下拉里消失）
+    // 940017：被忽略，但和 510300 共用 爸爸 · 证券 账户（账户保留，只隐藏这只标的的账本行）
+    await db.customStatement("INSERT INTO dim_instruments (code, name, invest_type, invest_way, index_code, index_name, is_active, is_invested) VALUES ('940018', '示例货基A', '基金', '场外', '000300', '沪深300', 1, 0)");
+    await db.customStatement("INSERT INTO dim_instruments (code, name, invest_type, invest_way, index_code, index_name, is_active, is_invested) VALUES ('940017', '示例货基B', '基金', '场外', '000300', '沪深300', 1, 0)");
+    await db.customStatement("INSERT INTO dim_accounts (id, holder, channel, code) VALUES (4, '爸爸', '示例券商', '940018'), (5, '爸爸', '证券', '940017')");
+    await db.customStatement("INSERT INTO fact_position_daily (account_id, date, holding_qty, open_avg_cost, invest_cost, balance, sell_cost, sell_profit, today_avg_price) VALUES (4, '2026-01-04', 500, 1.0, 500, 510, 0, 0, 1.02)");
+    await db.customStatement("INSERT INTO fact_position_daily (account_id, date, holding_qty, open_avg_cost, invest_cost, balance, sell_cost, sell_profit, today_avg_price) VALUES (5, '2026-01-04', 600, 1.0, 600, 620, 300, 55, 1.03)");
+    await db.customStatement("INSERT INTO fact_position_daily (account_id, date, holding_qty, open_avg_cost, invest_cost, balance, sell_cost, sell_profit, today_avg_price) VALUES (5, '2026-01-03', 600, 1.0, 600, 610, 0, 0, 1.01)");
+    // 被忽略前可能残留的指标 / 决策行（历史遗留），复盘也不应再展示
+    await db.into(db.factIndicatorDaily).insert(FactIndicatorDailyCompanion.insert(
+      code: '940018',
+      date: '2026-01-04',
+      closeQfq: 1.02,
+      payloadJson: Value(jsonEncode({'close': 1.02})),
+    ));
+    await db.into(db.factDecisionDaily).insert(FactDecisionDailyCompanion.insert(
+      code: '940018',
+      date: '2026-01-04',
+      payloadJson: Value(jsonEncode({'incrementalReturn': 0.01, 'annualizedReturn': 0.02})),
+    ));
+    await TradeAutoSyncService(db).saveSettings(const TradeAutoSyncSettings(excludedCodes: {'949999', '940018', '940017'}));
+
+    // 1) 隐藏集合 = 忽略清单（手动添加的除外；默认清单里的 949999 也在，但账本里没有它所以不影响展示）
+    final hidden = await q.hiddenCodes();
+    expect(hidden.containsAll({'940018', '940017'}), isTrue);
+
+    // 2) 账户选项：只有被忽略代码的「爸爸 · 示例券商」消失；共用账户「爸爸 · 证券」保留
+    final accs = await q.accountsOf();
+    expect(accs.map((e) => e.label).toSet(), {'爸爸 · 证券'});
+    expect(accs.any((e) => e.label.contains('示例券商')), isFalse);
+    expect(await q.accountsOf('940018'), isEmpty);
+    // 被忽略的代码即便用代码去查账户也查不到（隐藏优先于按代码筛账户）
+    expect(await q.accountsOf('940017'), isEmpty);
+
+    // 3) 标的选项：被忽略的 940018 / 940017 不在列表里
+    final opts = await q.reviewInstruments();
+    expect(opts.map((e) => e.value).toSet(), {'510300'});
+
+    // 4) 持仓收益：全部 / 按账户都不含被忽略代码；按 爸爸 · 证券 只剩 510300
+    final posAll = await q.positionReview(endDate: '2026-01-04');
+    expect(posAll.map((e) => e.code).toSet(), {'510300'});
+    expect(posAll.single.balance, 3600);
+    final posDad = await q.positionReview(account: reviewAccountKey('爸爸', '证券'), endDate: '2026-01-04');
+    expect(posDad.map((e) => e.code).toSet(), {'510300'});
+    expect(await q.positionReview(code: '940018', endDate: '2026-01-04'), isEmpty);
+
+    // 5) 售出与增量、投资效率、持仓 / 售出趋势：都只算 510300
+    final sells = await q.sellIncrementReview(endDate: '2026-01-04');
+    expect(sells.map((e) => e.code).toSet(), {'510300'});
+    expect(sells.single.sellProfit, closeTo(210, 1e-9));
+    final eff = await q.efficiencyReview(endDate: '2026-01-04');
+    expect(eff.map((e) => e.code).toSet(), {'510300'});
+    expect(eff.single.balance, closeTo(3600, 1e-9));
+    // 2026-01-04 持仓市值：不过滤 = 3600 + 510 + 620；过滤后只剩 3600
+    final ps = await q.positionSeries(startDate: '2026-01-04', endDate: '2026-01-04');
+    expect(ps.single.balance, 3600);
+    final ss = await q.sellSeries(startDate: '2026-01-04', endDate: '2026-01-04');
+    expect(ss.single.value, closeTo(90, 1e-9));
+
+    // 6) 价格与估值、计算过程：940018 的历史残留行也不出现
+    final mkt = await q.marketReview();
+    expect(mkt.map((e) => e.code).toSet(), {'510300'});
+    final proc = await q.processRows();
+    expect(proc.map((e) => e.code).toSet(), {'510300'});
+
+    // 7) 手动添加优先：把 940018 加入追踪 → 不再隐藏，账户与标的都回来
+    await db.customStatement("INSERT INTO tracked_instruments (code, created_at) VALUES ('940018', '2026-01-04')");
+    final hidden2 = await q.hiddenCodes();
+    expect(hidden2.contains('940018'), isFalse);
+    expect(hidden2.contains('940017'), isTrue);
+    final accs2 = await q.accountsOf();
+    expect(accs2.map((e) => e.label).toSet(), {'爸爸 · 证券', '爸爸 · 示例券商'});
+    final opts2 = await q.reviewInstruments();
+    expect(opts2.map((e) => e.value).toSet(), {'510300', '940018'});
+    final posAll2 = await q.positionReview(endDate: '2026-01-04');
+    expect(posAll2.map((e) => e.code).toSet(), {'510300', '940018'});
+  });
 }

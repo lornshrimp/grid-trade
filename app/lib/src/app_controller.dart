@@ -1067,8 +1067,9 @@ class AppController extends ChangeNotifier {
   Future<void> saveAutoSyncSettings(TradeAutoSyncSettings s) async {
     final before = await autoSync.loadSettings(defaultAutoSyncSettings());
     await autoSync.saveSettings(s);
-    notifyListeners();
+    var codesChanged = false;
     if (!_sameCodes(before.excludedCodes, s.excludedCodes)) {
+      codesChanged = true;
       final added = s.excludedCodes.difference(before.excludedCodes);
       final removed = before.excludedCodes.difference(s.excludedCodes);
       final needRecalc = await tracking.applyIgnoredChange(added: added, removed: removed);
@@ -1076,6 +1077,10 @@ class AppController extends ChangeNotifier {
         unawaited(_runJob('calc').catchError((Object _) => ''));
       }
     }
+    // 忽略清单变了也算数据变了：决策台 / 复盘看板 / 组合页按新清单重取（被忽略的标的不再出现），
+    // 否则它们挂在 IndexedStack 里不会重新查询，仍显示旧列表。
+    if (codesChanged) revision++;
+    notifyListeners();
     if (dbPath == null) return; // 内存库（widget 测试）不启定时器
     _autoSyncKick?.cancel();
     _autoSyncKick = Timer(const Duration(milliseconds: 400), () => _autoSyncTick());
