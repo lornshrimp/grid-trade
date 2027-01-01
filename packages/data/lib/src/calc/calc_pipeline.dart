@@ -33,10 +33,15 @@ class CalcRunReport {
     required this.thresholdRows,
     required this.decisionRows,
     required this.elapsedMs,
+    this.scoped = false,
   });
 
   final cc.CalcMode mode;
   final bool full;
+
+  /// 本次是否按 [CalcScope] 只重写了受影响部分（此时 pos/daily/thr/dec 是「本次写入行数」，
+  /// 不代表全库行数）。
+  final bool scoped;
   final String? fromDate;
   final String? upToDate;
   final int tradingDays;
@@ -49,8 +54,71 @@ class CalcRunReport {
 
   @override
   String toString() =>
-      'CalcRunReport(${mode.code}, full=$full, $fromDate..$upToDate, days=$tradingDays, '
+      'CalcRunReport(${mode.code}, full=$full, scoped=$scoped, $fromDate..$upToDate, days=$tradingDays, '
       'pos=$positionRows, daily=$accountDailyRows, ind=$indicatorRows, thr=$thresholdRows, dec=$decisionRows, ${elapsedMs}ms)';
+}
+
+/// 一条流水变更的作用范围（v1.x 体验优化：手工记一笔后不再全库重建）。
+///
+/// 语义：只重写「[accountIds] 这些账户 × [fromDate] 及之后」的账本物化行（L2/L3），
+/// 以及 [fromDate] 及之后的阈值/决策行（L5/L6）；其余账户、更早日期的物化行原样不动。
+///
+/// 为什么这样是对的：账本按账户独立计算（[CalcPipeline._matchTrades] 只按 代码+持有人+渠道
+/// 归属），一笔流水只可能改变它所在账户的结果；而 L5/L6 的投资金额是「同一交易日、追踪标的
+/// 之间的横截面分摊」，所以受影响日之后所有标的的决策都要重算（但通常只有最后 1 天）。
+///
+/// 计算量本身不变（管线仍然为所有账户算一遍，约几秒），省下的是**写库**与**逐日重算 L5/L6**
+/// —— 全量重建里占大头的那部分。
+class CalcScope {
+  const CalcScope({
+    required this.accountIds,
+    required this.fromDate,
+    this.fullDownstream = false,
+  });
+
+  /// 受影响的账户 id（`dim_accounts.id`）；为空表示没有账户受影响（仍会重算决策）。
+  final Set<int> accountIds;
+
+  /// 变更所在日期（`YYYY-MM-DD`）。这一日及之后的物化行需要重建。
+  final String fromDate;
+
+  /// 下游（L4 指标 / L5–L6 阈值与决策）需要全量重写：追踪范围因这次改动而变化
+  /// （例如新增了一只此前没追踪的标的，它的历史指标行本来就不存在）。
+  final bool fullDownstream;
+
+  Map<String, Object?> toJson() => <String, Object?>{
+        'accountIds': accountIds.toList()..sort(),
+        'fromDate': fromDate,
+        if (fullDownstream) 'fullDownstream': true,
+      };
+
+  static CalcScope? fromJson(Object? j) {
+    if (j is! Map) return null;
+    final raw = j['accountIds'];
+    final date = '${j['fromDate'] ?? ''}'.trim();
+    if (date.isEmpty) return null;
+    final ids = <int>{};
+    if (raw is List) {
+      for (final e in raw) {
+        if (e is num) ids.add(e.toInt());
+      }
+    }
+    return CalcScope(
+      accountIds: ids,
+      fromDate: date,
+      fullDownstream: j['fullDownstream'] == true,
+    );
+  }
+
+  CalcScope copyWith({Set<int>? accountIds, String? fromDate, bool? fullDownstream}) => CalcScope(
+        accountIds: accountIds ?? this.accountIds,
+        fromDate: fromDate ?? this.fromDate,
+        fullDownstream: fullDownstream ?? this.fullDownstream,
+      );
+
+  @override
+  String toString() =>
+      'CalcScope(${accountIds.join(',')} from $fromDate${fullDownstream ? ' + 下游全量' : ''})';
 }
 
 class CalcPipeline {
@@ -60,6 +128,7 @@ class CalcPipeline {
     this.params = const cc.CalcParams(),
     this.onProgress,
     this.isCancelled,
+    this.scope,
     DateTime? historyStart,
   }) : historyStart = DateTime(
           (historyStart ?? kQuoteHistoryStart).year,
@@ -70,6 +139,10 @@ class CalcPipeline {
   final AppDatabase db;
   final cc.CalcMode mode;
   final cc.CalcParams params;
+
+  /// 可选的作用范围（见 [CalcScope]）：给定时只重写受影响部分，其余物化行保留。
+  /// `full=true`、账本口径升级、行情基准替换等需要全量重建的情形会忽略它（自动退回全量）。
+  final CalcScope? scope;
 
   /// 进度回调（界面用来刷新状态条，并在回调里 await 让出事件循环以避免界面假死）。
   final CalcProgressCallback? onProgress;
@@ -103,6 +176,7 @@ class CalcPipeline {
   ///
   /// [full] 为 true：清空 L2–L6 物化表后全量重算；
   /// 否则按 calc_states 水位线只写「水位之后」的增量行。
+  /// 提供 [scope] 时进一步把写入范围收窄到「受影响账户 × 受影响日期」。
   ///
   /// 提供 [isCancelled] 时整次运行包在单个事务里：取消抛 [JobCancelled] → 事务回滚，
   /// L2–L6 与水位保持取消前状态（不会留下半截决策，也不会改账本口径版本）。
@@ -244,6 +318,39 @@ class CalcPipeline {
     await (db.delete(db.factPositionDaily)..where((t) => t.date.isSmallerThanValue(cutoffStr))).go();
     await (db.delete(db.factAccountDaily)..where((t) => t.date.isSmallerThanValue(cutoffStr))).go();
 
+    // ---------- 作用范围（CalcScope）：只重写受影响账户 × 受影响日期 ----------
+    // 账本口径升级 / 行情基准替换 / full 都会走到上面把 L2–L6 清空的分支，此时 scope 自动作废。
+    CalcScope? effScope;
+    var scopePriorAccounts = <int>{};
+    String? scopeWm;
+    if (!ledgerFull && scope != null && scope!.fromDate.isNotEmpty) {
+      final from = scope!.fromDate;
+      // 受影响账户里「原本就有更早物化行」的那些：它们的旧行只有 >= from 被删，
+      // 更早的仍在，所以从 from 前一天续写即可；没有更早行（新账户）则整段补写。
+      final prior = await db
+          .customSelect(
+            'SELECT DISTINCT account_id AS a FROM fact_position_daily WHERE date < ?',
+            variables: [Variable<String>(from)],
+          )
+          .get();
+      final priorIds = {for (final r in prior) (r.data['a'] as num).toInt()};
+      final ids = scope!.accountIds.toList();
+      if (ids.isNotEmpty) {
+        await (db.delete(db.factPositionDaily)
+              ..where((t) => t.accountId.isIn(ids) & t.date.isBiggerOrEqualValue(from)))
+            .go();
+        await (db.delete(db.factAccountDaily)
+              ..where((t) => t.accountId.isIn(ids) & t.date.isBiggerOrEqualValue(from)))
+            .go();
+      }
+      // L5/L6 的投资金额是同日横截面分摊 → 受影响日之后所有标的的阈值/决策都要重写。
+      await (db.delete(db.factThresholdDaily)..where((t) => t.date.isBiggerOrEqualValue(from))).go();
+      await (db.delete(db.factDecisionDaily)..where((t) => t.date.isBiggerOrEqualValue(from))).go();
+      effScope = CalcScope(accountIds: {...ids}, fromDate: from);
+      scopePriorAccounts = priorIds;
+      scopeWm = _lastDateBefore(calendar, from);
+    }
+
     // =====================================================================
     // L4 指标
     // =====================================================================
@@ -275,7 +382,7 @@ class CalcPipeline {
     }
     await _progress('计算中：写入 L4 指标…', 0.32);
     {
-      final wm = full ? null : wmOf('L4');
+      final wm = (full || (effScope?.fullDownstream ?? false)) ? null : wmOf('L4');
       final out = <FactIndicatorDailyCompanion>[];
       for (final e in indByCode.entries) {
         for (final r in e.value) {
@@ -306,8 +413,8 @@ class CalcPipeline {
     final posOut = <FactPositionDailyCompanion>[];
     final dailyOut = <FactAccountDailyCompanion>[];
     final accountDailiesByCode = <String, List<List<cc.AccountDailyRow>>>{};
-    final wmPos = ledgerFull ? null : wmOf('L2');
-    final wmDaily = ledgerFull ? null : wmOf('L3');
+    final wmPosGlobal = ledgerFull ? null : wmOf('L2');
+    final wmDailyGlobal = ledgerFull ? null : wmOf('L3');
     for (var ai = 0; ai < accRows.length; ai++) {
       final acc = accRows[ai];
       if (ai % 2 == 0 || ai == accRows.length - 1) {
@@ -315,6 +422,19 @@ class CalcPipeline {
           '计算中：L2/L3 账本 ${ai + 1}/${accRows.length} 账户…',
           0.32 + 0.18 * (accRows.isEmpty ? 1 : (ai + 1) / accRows.length),
         );
+      }
+      // 作用范围：不在范围内的账户照常算（L5/L6 要用它的历史序列），但不重写物化行。
+      final inScope = effScope == null || effScope.accountIds.contains(acc.id);
+      final String? wmPos;
+      final String? wmDaily;
+      if (effScope == null) {
+        wmPos = wmPosGlobal;
+        wmDaily = wmDailyGlobal;
+      } else {
+        // 原本就有更早物化行的账户：从「受影响日前一天」续写；新账户：整段补写。
+        final hasPrior = scopePriorAccounts.contains(acc.id);
+        wmPos = hasPrior ? scopeWm : null;
+        wmDaily = hasPrior ? scopeWm : null;
       }
       final trades = _matchTrades(tradesAll, acc);
       final flows = [
@@ -338,6 +458,7 @@ class CalcPipeline {
       );
       accountDailiesByCode.putIfAbsent(acc.code, () => []).add(dailies);
 
+      if (!inScope) continue;
       for (final r in logs) {
         if (wmPos != null && r.date.compareTo(wmPos) <= 0) continue;
         posOut.add(FactPositionDailyCompanion.insert(
@@ -434,7 +555,9 @@ class CalcPipeline {
     // 上期网格（历史建议版本）→ 按生效日取最近一条
     final gridHistory = await _loadGridHistory();
 
-    final wmDec = (full || ledgerFull) ? null : wmOf('L6');
+    final wmDec = (full || ledgerFull || (effScope?.fullDownstream ?? false))
+        ? null
+        : (effScope != null ? scopeWm : wmOf('L6'));
     var thrOut = <FactThresholdDailyCompanion>[];
     var decOut = <FactDecisionDailyCompanion>[];
     String? fromDate;
@@ -495,6 +618,7 @@ class CalcPipeline {
     return CalcRunReport(
       mode: mode,
       full: full,
+      scoped: effScope != null,
       fromDate: fromDate,
       upToDate: lastCalDate,
       tradingDays: calendar.length,
@@ -538,6 +662,19 @@ class CalcPipeline {
       'ON CONFLICT(key) DO UPDATE SET value = excluded.value',
       [key, value],
     );
+  }
+
+  /// [dates] 中严格早于 [d] 的最后一天；没有则 null（表示需要从头重算）。
+  static String? _lastDateBefore(List<String> dates, String d) {
+    String? out;
+    for (final x in dates) {
+      if (x.compareTo(d) < 0) {
+        out = x;
+      } else {
+        break;
+      }
+    }
+    return out;
   }
 
   Future<List<String>> _loadCalendar() async {

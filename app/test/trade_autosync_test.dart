@@ -143,7 +143,7 @@ void main() {
 
     await tester.enterText(_fieldByLabel('家庭资产数据.xlsx 路径（只读其中的交易流水工作表）'), r'D:\数据\家庭资产数据.xlsx');
     await tester.enterText(_fieldByLabel('交割单文件夹路径（只读其中的 .xls / .csv 文本交割单）'), r'D:\数据\交割单');
-    await tester.enterText(_fieldByLabel('忽略的证券代码（逗号分隔，整行剔除；默认 949999）'), '949999，990991 990992');
+    await tester.enterText(_fieldByLabel('忽略的证券代码（逗号分隔；这类标的不取行情，如 940018 场外货币基金）'), '949999，990991 990992');
     await tester.pump();
 
     await tester.ensureVisible(find.text('保存设置'));

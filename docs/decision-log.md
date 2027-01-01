@@ -291,3 +291,50 @@
 - 当前决定：默认按建议执行。
 - 状态：默认采用（待评估）
 - 影响范围与修改点：`app/lib/src/ui_error.dart`（新）、`app/lib/src/widgets/recent_jobs_card.dart`、`app/lib/src/pages/{data_page,params_page,suggestions_page,review_page,portfolio_page,dashboard_page,brief_page}.dart`、`app/lib/src/pages/more_page.dart`、`app/test/{ui_error_test,text_scale_test,trade_autosync_test}.dart`、`docs/07` §25。
+## DEC-018 手工流水改动走「受影响账户 × 日期」局部重算，不再清空 L2–L6
+
+- 日期：2027-01-01
+- 阶段：技术（v1.0.1 体验修复：手工记账 2.5 分钟等待）
+- 来源：`docs/07` §26.5 第 1 条（v1.0 复测发现）
+- 需要决定什么：手工记一笔 / 编辑一笔 / 删一笔之后，重算范围是「整库 L2–L6 全量」还是「只重算这笔流水影响到的账户与日期」。
+- 为什么需要拍板：2 分 37 秒的等待发生在「记一笔」这个最高频动作上，直接影响还愿不愿意用；但账本 L2/L3 是移动加权成本与清仓结转，改范围要保证与全量结果逐行一致。
+- 备选方案：
+  - A. `CalcScope{accountIds, fromDate, fullDownstream}`：只删受影响账户 `date >= fromDate` 的持仓/账户日级行与全代码的阈值/决策行，L2/L3 仍在内存按账户全量滚（保证 L5/L6 的 histories 完整）但只写范围内账户；范围内账户用该日期之前的最后一根水位接上，「新标的进入追踪 / 标的退出追踪」置 `fullDownstream`。
+  - B. 只删受影响「标的」的物化行（不动其它代码的阈值/决策）：受影响的阈值/决策是「全代码同日」的横截面计算，自动降级到全量。
+  - C. 保持全量重建，只把文案改成「约 3 分钟」：等于承认记账要等三分钟。
+- 我的建议（默认执行）：A（并在 `full` / 账本口径升级 / 行情基准替换时自动退回全量，避免局部与全量分叉）。
+- 当前决定：默认按建议执行。
+- 状态：默认采用（待评估）
+- 影响范围与修改点：`packages/data/lib/src/calc/calc_pipeline.dart`（`CalcScope`、作用范围删写、L4/L5/L6 水位）、`packages/data/lib/src/import_service.dart`（`accountsOfTrade` / `scopeForChange` / `scopeOfTrade`）、`app/lib/src/background_jobs.dart`（`runCalcJob(scope:)` 与 worker 传参）、`app/lib/src/app_controller.dart`（三条手工流水路径）、`packages/data/test/calc_scope_test.dart`（新）、`docs/07` §26.6。
+
+## DEC-019 「忽略的证券代码」就是「不取行情」清单，不另建第二份排除清单
+
+- 日期：2027-01-01
+- 阶段：产品（v1.0.1 体验修复：940018 场外货币基金报「前复权行情为空」）
+- 来源：用户口述口径（取行情 = 有交易流水的证券 + 手动添加 + 相关指数）
+- 需要决定什么：① 要不要为「拿不到行情的标的」单独做一份「不取行情」清单与输入框；② 已经进过账本的代码怎么止血；③ 用户在追踪页手动添加的代码与忽略清单冲突时谁优先。
+- 为什么需要拍板：用户明确记得「导入流水时就有个排除输入框」，再开一份清单会造成两套排除语义、两处要维护；但只靠导入阶段排除又救不了已经入库的代码。
+- 备选方案：
+  - A. 只保留导入设置里那一份「忽略的证券代码」，把它同时当作「不取行情」清单：追踪范围 =（持仓 ∪ 手动添加）−（忽略清单 − 手动添加）。导入阶段被忽略的代码本来就不进账本；已进账本的按这份清单从追踪范围减掉，于是不拉行情、不算指标决策（持仓与账本照旧）；手动添加优先，即在追踪页手动加的代码即使列在忽略清单里也照常取行情。
+  - B. 另建一份 `quote_excluded_codes` 与独立输入框（本轮初版做法，已撤回）：两份清单、两处 UI，用户要记住「哪个框起什么作用」。
+  - C. 只靠导入阶段排除，不管已入库的代码：940018 这类要先手工清账本行，等于让用户去改事实记录。
+- 我的建议（默认执行）：A。
+- 当前决定：用户已明确按 A 执行（「你不需要再做一个专门的排除取行情逻辑；手动添加了就照样取」）。
+- 状态：用户已确认
+- 影响范围与修改点：`packages/data/lib/src/calc/ignored_codes.dart`（新，读 `trade_autosync.settings`）、`tracking_service.dart`（`notQuotedCodes` / `trackedCodes` / `list` / `applyIgnoredChange`）、`portfolio_queries.dart`（缺行情只数）、`app/lib/src/background_jobs.dart`（同步跳过提示）、`app/lib/src/app_controller.dart`（保存设置时清账并视情况补算）、`app/lib/src/pages/data_page.dart`（沿用原输入框，改文案与说明；不加新输入框）、`packages/data/test/calc_scope_test.dart`、`docs/07` §26.6。
+
+## DEC-020 `Ctrl+数字` / `Ctrl+F` 走原始 KeyEvent，`CallbackShortcuts` 只留 F5 / Esc 并保留兜底绑定
+
+- 日期：2027-01-01
+- 阶段：技术（v1.0.1 体验修复：真实 Release 包内快捷键不生效）
+- 来源：`docs/07` §26.5 第 2 条
+- 需要决定什么：`Ctrl+数字` 在真实窗口不触发时，是「按键根本没到 Flutter」还是「修饰键键位不匹配」，据此决定修绑定还是修交互。
+- 为什么需要拍板：无修饰键的 `F5` / `Esc` / `Tab` 生效、带 `Ctrl` 的都不生效，说明事件到了但 Ctrl 的 `logicalKey` 与本机修饰键的实际键位可能不同（`controlLeft` vs 通用 `control`、小键盘 `numpad*`）。
+- 备选方案：
+  - A. 带修饰键的组合改走 `Focus(onKeyEvent:)` 的原始 `KeyEvent`，按住判定兼容 `controlLeft` / `controlRight` / 通用 `control`，数字键同时接受 `digit1..6` 与 `numpad1..6`；`CallbackShortcuts` 里只保留 `F5` / `Esc`，并额外挂一份 `SingleActivator(control: true)` 兜底（raw handler 先命中时 Shortcuts 不会再触发，两条路径互不冲突）。
+  - B. 换成菜单 / 按钮承载切页，去掉快捷键：自用场景键盘切页是刚需，不能因为一次不确定就砍掉。
+  - C. 只在测试里改键位断言（用 `controlLeft`）：测试通过不等于真实窗口可用。
+- 我的建议（默认执行）：A；并在真机上请用户按一次确认（本机自动化环境的键盘注入对 Flutter 窗口不可达，鼠标可达，这条只能靠 widget 测试 + 真人复核）。
+- 当前决定：默认按建议执行。
+- 状态：默认采用（待真人复核）
+- 影响范围与修改点：`app/lib/main.dart`（`_onKeyEvent` / `_ctrlDown` / `_ctrlDigitPages` / `_ctrlDigitKeys` / `_ctrlNumpadKeys` / `CallbackShortcuts` 兜底）、`app/test/navigation_test.dart`、`docs/07` §26.6。

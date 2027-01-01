@@ -17,6 +17,7 @@ import 'dart:math' as math;
 import 'package:core_calc/core_calc.dart' show computeUndervalueRatio;
 import 'package:drift/drift.dart';
 
+import '../calc/tracking_service.dart';
 import '../database.dart';
 import '../ledger/trade_ledger.dart'
     show TradeLedgerQueries, TradeRowView, tradeSourceLabel, tradeSourceOf;
@@ -1150,6 +1151,9 @@ class PortfolioQueries {
     final quotes = await _twoDayQuotes(asOf);
     final lastTrades = await _lastTradeDates(asOf);
     final valuations = await _latestValuations();
+    // 「忽略的证券代码」（导入设置里那一份）同时是不取行情的清单：这类标的缺行情不算异常，
+    // 不计入缺行情只数（手动添加过的代码仍会取行情，按正常口径计）。
+    final excludedCodes = await TrackingService(db).notQuotedCodes();
 
     final holdings = <HoldingRow>[];
     var total = 0.0;
@@ -1170,7 +1174,7 @@ class PortfolioQueries {
       final q = quotes[code];
       total += bal;
       totalCost += cost;
-      if (unpriced) unpricedCount++;
+      if (unpriced && !excludedCodes.contains(code)) unpricedCount++;
       if (type == '股票') {
         stockCount++;
       } else if (type == '基金') {

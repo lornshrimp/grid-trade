@@ -23,10 +23,19 @@ Future<void> _settle(WidgetTester tester) async {
 int _selected(WidgetTester tester) =>
     tester.widget<NavigationRail>(find.byType(NavigationRail)).selectedIndex ?? -1;
 
-Future<void> _pressCtrl(WidgetTester tester, LogicalKeyboardKey key) async {
-  await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+Future<void> _pressCtrl(WidgetTester tester, LogicalKeyboardKey key) =>
+    _pressCtrlWith(tester, LogicalKeyboardKey.controlLeft, key);
+
+/// 用指定修饰键位按 Ctrl+[key]：真机上 Windows 可能只上报 generic `control`，
+/// 或来自小键盘的 `numpadN`，两条路径都必须能切页（v1.x 快捷键缺陷回归）。
+Future<void> _pressCtrlWith(
+  WidgetTester tester,
+  LogicalKeyboardKey ctrlKey,
+  LogicalKeyboardKey key,
+) async {
+  await tester.sendKeyDownEvent(ctrlKey);
   await tester.sendKeyEvent(key);
-  await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+  await tester.sendKeyUpEvent(ctrlKey);
   await _settle(tester);
 }
 
@@ -70,16 +79,15 @@ void main() {
     final shortcuts = tester.widget<CallbackShortcuts>(find.byType(CallbackShortcuts));
     final triggers = shortcuts.bindings.keys.whereType<SingleActivator>().map((a) => a.trigger).toSet();
     expect(triggers.contains(LogicalKeyboardKey.f5), isTrue, reason: 'F5 = 同步行情并计算');
-    // Ctrl+6 个数字 + Ctrl+F
-    for (var d = 1; d <= 6; d++) {
-      expect(
-        triggers.contains(LogicalKeyboardKey(LogicalKeyboardKey.digit1.keyId + d - 1)),
-        isTrue,
-        reason: 'Ctrl+$d 应绑好',
-      );
-    }
-    expect(triggers.contains(LogicalKeyboardKey.keyF), isTrue, reason: 'Ctrl+F = 聚焦当前页搜索');
     expect(triggers.contains(LogicalKeyboardKey.escape), isTrue, reason: 'Esc = 关最上层弹窗/抽屉');
+
+    // Ctrl 组合改走原始按键回调：generic `control`、右 Ctrl、小键盘数字、Ctrl+F 都要认。
+    await _pressCtrlWith(tester, LogicalKeyboardKey.control, LogicalKeyboardKey.digit3);
+    expect(_selected(tester), NavPage.review, reason: 'generic control + 3 应切到「复盘」');
+    await _pressCtrlWith(tester, LogicalKeyboardKey.controlRight, LogicalKeyboardKey.numpad5);
+    expect(_selected(tester), NavPage.params, reason: '右 Ctrl + 小键盘 5 应切到「参数」');
+    await _pressCtrlWith(tester, LogicalKeyboardKey.control, LogicalKeyboardKey.keyF);
+    expect(tester.takeException(), isNull, reason: 'Ctrl+F 无搜索框时静默无效');
   });
 
   testWidgets('Ctrl+F：当前页没有搜索框时静默无效（不抛错、不切页）', (tester) async {

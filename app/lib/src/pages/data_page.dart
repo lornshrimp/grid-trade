@@ -278,6 +278,7 @@ class _DataPageState extends State<DataPage> {
     return set.isEmpty ? const {'949999'} : set;
   }
 
+  /// 保存同步设置。忽略的证券代码变了 → 由控制器清掉这些标的的指标/决策并让它们不再取行情。
   Future<void> _saveAutoSync() async {
     if (widget.controller.busy) return;
     final s = TradeAutoSyncSettings(
@@ -804,6 +805,26 @@ class _DataPageState extends State<DataPage> {
                     // v1.0：数据新鲜度（流水 / 行情 / 决策三级）
                     FreshnessBar(controller: c, scope: '数据管理', onRefreshPage: _reload),
                     const SizedBox(height: 12),
+                    // v1.x 体验优化：最常用的动作放到第一屏（原先藏在「交易流水」卡片标题行，
+                    // 要滚约 4 屏才看到）。保存后只按受影响范围重算，不再等全库重建。
+                    Wrap(
+                      spacing: 12,
+                      runSpacing: 8,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        FilledButton.icon(
+                          key: const Key('record-manual-top'),
+                          onPressed: busy ? null : () => _recordManual(),
+                          icon: const Icon(Icons.edit_note),
+                          label: const Text('记一笔'),
+                        ),
+                        Text(
+                          '手工记一笔买入 / 卖出 / 股息 / 送转股，保存后只重算这笔流水影响的部分',
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
                     HealthCard(
                       queries: c.health,
                       busy: busy,
@@ -884,7 +905,10 @@ class _DataPageState extends State<DataPage> {
                         const SizedBox(height: 8),
                         SizedBox(
                           width: 560,
-                          child: _pathField(_autoExcluded, '忽略的证券代码（逗号分隔，整行剔除；默认 949999）'),
+                          child: _pathField(
+                            _autoExcluded,
+                            '忽略的证券代码（逗号分隔；这类标的不取行情，如 940018 场外货币基金）',
+                          ),
                         ),
                         const SizedBox(height: 8),
                         FilledButton.icon(
@@ -901,6 +925,9 @@ class _DataPageState extends State<DataPage> {
                           '① 家庭资产数据.xlsx：只取交易流水表里还没入库的行；② 交割单文件夹：多个文件可重叠（后导出的文件常带前一日的尾部行），按内容与成交编号跨文件去重，'
                           '再与 Excel / 库里已有流水按「同日期 + 同代码 + 同方向 + 数量 + 金额（±1 元）」做语义去重，同一笔交易只留一条（Excel 已在库里的优先保留），'
                           '并行的来源列会标明「交割单」；命中忽略代码的行整行剔除（默认 949999）。有新流水才触发增量重算，计算失败时流水不丢、可到数据体检重算。\n'
+                          '忽略代码也是「不取行情」清单：这份清单里的标的不拉行情、不算指标与决策（成交额与市值仍按账本算），'
+                          '已进账本的代码（如场外货币基金 940018 这类没有前复权行情的品种）也能靠它止血；'
+                          '想让它照常取行情，就在追踪页手动添加——手动添加优先于忽略。\n'
                           '金额口径：买入成本、卖出净额一律取交割单的「发生金额」（最终结算金额，已含手续费 / 印花税 / 过户费），'
                           '不用「成交单价 × 数量」反推 —— 买价会偏低、卖价会偏高，收益就虚了；该列为空时才按「数量 × 价格 ± 三费」补齐并给出提示。\n'
                           '取舍：只增不删 —— 从 Excel 删掉某行或移走交割单文件不会删除库里已有流水（流水是事实记录，避免误删）；文件正被其它程序占用时本轮跳过并提示，关掉 Excel 后再点一次即可；'
@@ -1035,11 +1062,6 @@ class _DataPageState extends State<DataPage> {
                         runSpacing: 8,
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          FilledButton.icon(
-                            onPressed: busy ? null : () => _recordManual(),
-                            icon: const Icon(Icons.edit_note),
-                            label: const Text('记一笔'),
-                          ),
                           for (final opt in <(TradeSource?, String)>[
                             (null, '全部 $_tradeTotal'),
                             (TradeSource.manual, '手工录入 ${data.tradeCounts[TradeSource.manual] ?? 0}'),

@@ -67,18 +67,27 @@ Future<String> runCalcJob(
   required bool full,
   bool Function()? isCancelled,
   Map<String, Object?>? metrics,
+  CalcScope? scope,
 }) async {
-  await progress(full ? '全量重算中（约 1–2 分钟）…' : '增量计算中…', null, 'calc');
+  await progress(
+    scope != null
+        ? '按受影响范围重算…'
+        : (full ? '全量重算中（约 1–2 分钟）…' : '增量计算中…'),
+    null,
+    'calc',
+  );
   final p = await ParamSetService(db).loadDefault();
   final rep = await CalcPipeline(
     db,
     params: p,
     onProgress: (label, pr) => progress(label, pr, 'calc'),
     isCancelled: isCancelled,
+    scope: scope,
   ).run(full: full);
   metrics?['decisionDate'] = rep.upToDate;
   metrics?['tradingDays'] = rep.tradingDays;
-  return '计算完成（${rep.mode == CalcMode.v2 ? 'v2 交易日口径' : 'compat 自然日口径'}，${full ? '全量' : '增量'}）：'
+  final how = rep.scoped ? '局部（只重写受影响账户与日期）' : (full ? '全量' : '增量');
+  return '计算完成（${rep.mode == CalcMode.v2 ? 'v2 交易日口径' : 'compat 自然日口径'}，$how）：'
       '交易日 ${rep.tradingDays}（${rep.fromDate ?? '—'} .. ${rep.upToDate ?? '—'}）；'
       '写入 持仓 ${rep.positionRows} / 账户日级 ${rep.accountDailyRows} / 指标 ${rep.indicatorRows} / '
       '阈值 ${rep.thresholdRows} / 决策 ${rep.decisionRows} 行，耗时 ${(rep.elapsedMs / 1000).toStringAsFixed(1)} 秒';
@@ -160,7 +169,10 @@ Future<_MarketSyncOutcome> _syncTrackedMarket(
   bool Function()? isCancelled,
 }) async {
   final ins = await CalcQueries(db).instruments();
-  final tracked = await TrackingService(db).trackedCodes();
+  final tracking = TrackingService(db);
+  final tracked = await tracking.trackedCodes();
+  // 「忽略的证券代码」里、且没被手动添加的标的：不在同步范围，也不计入「缺行情」。
+  final notQuoted = await tracking.notQuotedCodes();
   if (tracked.isEmpty) {
     return (
       message: '尚未追踪任何标的（导入交易流水或点「添加标的」后当前持仓会自动纳入）',
@@ -252,9 +264,10 @@ Future<_MarketSyncOutcome> _syncTrackedMarket(
     );
   }
   final skipNote = skipped > 0 ? '，其中 $skipped 只近期已同步跳过' : '';
+  final excludedNote = notQuoted.isEmpty ? '' : '；已按「忽略的证券代码」跳过 ${notQuoted.length} 只（${(notQuoted.toList()..sort()).join('、')}）';
   final tail = errs.isEmpty ? '' : '；失败示例：${errs.take(3).join('；')}';
   return (
-    message: '行情同步完成：成功 $ok / 失败 $fail（共 ${targets.length} 个标的$skipNote）$tail',
+    message: '行情同步完成：成功 $ok / 失败 $fail（共 ${targets.length} 个标的$skipNote）$excludedNote$tail',
     needRebuild: needRebuild,
     ok: ok,
     skipped: skipped,
@@ -461,6 +474,7 @@ Future<void> _backgroundWorkerEntry(Map<String, Object?> args) async {
           full: full,
           isCancelled: isCancelled,
           metrics: metrics,
+          scope: CalcScope.fromJson(extra['scope']),
         );
       case 'paramsRecalc':
         message = await runParamsRecalcJob(openDb(), progress);

@@ -4,6 +4,7 @@ import 'package:core_models/core_models.dart';
 import 'package:drift/drift.dart';
 
 import 'database.dart';
+import 'calc/calc_pipeline.dart' show CalcScope;
 import 'importers/excel_importers.dart';
 import 'importers/xlsx_reader.dart' show fnv1a64Hex;
 import 'ledger/trade_ledger.dart';
@@ -346,9 +347,9 @@ class ImportService {
   /// 编辑一条手工录入的流水（v1.0 需求 7.4）：单事务更新 `fact_trades`（含维度补齐）。
   ///
   /// 只允许编辑手工来源（`manual-` 批次）；Excel / 交割单 / 历史迁移的记录抛 [StateError]
-  /// （应改源文件后重新同步）。返回改动后的代码与原代码（失效 L2–L6、入队重算由调用方负责，
-  /// 与 [addManualTrade] 同一模式）。
-  Future<({String code, String oldCode})> updateManualTrade(int id, ManualTradeInput input) async {
+  /// （应改源文件后重新同步）。返回改动后的代码、原代码与这次改动的影响范围（[CalcScope]，
+  /// 入队重算由调用方按它做局部重算，与 [addManualTrade] 同一模式）。
+  Future<({String code, String oldCode, CalcScope scope})> updateManualTrade(int id, ManualTradeInput input) async {
     final row = await (db.select(db.factTrades)..where((t) => t.id.equals(id))).getSingleOrNull();
     if (row == null) throw StateError('这条流水不存在（可能已被删除）');
     if (tradeSourceOf(row.importBatch) != TradeSource.manual) {
@@ -398,7 +399,20 @@ class ImportService {
         ),
       );
     });
-    return (code: code, oldCode: row.code);
+    return (
+      code: code,
+      oldCode: row.code,
+      scope: await scopeForChange(
+        code: code,
+        date: date,
+        holder: holder,
+        channel: channel,
+        oldCode: row.code,
+        oldDate: row.date,
+        oldHolder: row.holder,
+        oldChannel: row.channel,
+      ),
+    );
   }
 
   /// 删除一条手工录入的流水：连同它的 kind='manual' 批次登记一起删（保持手工批次与手工记录一一对应）。
@@ -417,6 +431,65 @@ class ImportService {
       }
     });
     return true;
+  }
+
+  /// 一条流水影响哪些账户（与 [CalcPipeline] 的账本归属口径一致）：代码 + 持有人 + 渠道严格
+  /// 匹配；流水未填持有人/渠道时，归入同代码且持有人/渠道为空的账户（兜底）。
+  Future<Set<int>> accountsOfTrade({
+    required String code,
+    String? holder,
+    String? channel,
+  }) async {
+    final c = code.trim().toUpperCase();
+    final rows = await (db.select(db.dimAccounts)..where((t) => t.code.equals(c))).get();
+    final h = (holder ?? '').trim();
+    final ch = (channel ?? '').trim();
+    final strict = [for (final r in rows) if (r.holder == h && r.channel == ch) r.id];
+    if (strict.isNotEmpty) return strict.toSet();
+    return {
+      for (final r in rows)
+        if (r.holder.isEmpty && r.channel.isEmpty) r.id,
+    };
+  }
+
+  /// 手工流水变更的作用范围（见 [CalcScope]）：受影响账户 × 起始日期。
+  ///
+  /// 起始日期取「改动前 / 改动后」两个日期里更早的那个；账户取两边的并集
+  /// （改代码时新旧代码的账户都受影响）。
+  Future<CalcScope> scopeForChange({
+    required String code,
+    required String date,
+    String? holder,
+    String? channel,
+    String? oldCode,
+    String? oldDate,
+    String? oldHolder,
+    String? oldChannel,
+  }) async {
+    final ids = <int>{};
+    ids.addAll(await accountsOfTrade(code: code, holder: holder, channel: channel));
+    if ((oldCode ?? '').trim().isNotEmpty) {
+      ids.addAll(await accountsOfTrade(code: oldCode!, holder: oldHolder, channel: oldChannel));
+    }
+    var from = date.trim();
+    final od = (oldDate ?? '').trim();
+    if (od.isNotEmpty && od.compareTo(from) < 0) from = od;
+    return CalcScope(accountIds: ids, fromDate: from);
+  }
+
+  /// 某条流水的当前归属（删除前调用）：返回它影响的范围与代码，找不到返回 null。
+  Future<({CalcScope scope, String code})?> scopeOfTrade(int id) async {
+    final row = await (db.select(db.factTrades)..where((t) => t.id.equals(id))).getSingleOrNull();
+    if (row == null) return null;
+    return (
+      scope: await scopeForChange(
+        code: row.code,
+        date: row.date,
+        holder: row.holder,
+        channel: row.channel,
+      ),
+      code: row.code,
+    );
   }
 
   /// 写入一行流水（维度补齐 + fact_trades 幂等插入）；已存在同 dedupKey 返回 false。

@@ -1,7 +1,7 @@
 import 'dart:io';
 
 import 'package:data/data.dart';
-import 'package:flutter/services.dart' show LogicalKeyboardKey;
+import 'package:flutter/services.dart' show LogicalKeyboardKey, HardwareKeyboard, KeyEvent, KeyDownEvent, KeyRepeatEvent;
 import 'package:material_ui/material_ui.dart';
 
 import 'src/app_controller.dart';
@@ -303,6 +303,68 @@ class _AppShellState extends State<AppShell> {
 
   void _open(int i) => setState(() => _index = i);
 
+  /// `Ctrl+1..6` 的按键映射（覆盖主键盘与小键盘；Windows 上注入/输入法的 Ctrl 可能是
+  /// generic `control` 或左右独立键，故不用 [SingleActivator] 判断修饰键）。
+  static final Map<LogicalKeyboardKey, int> _ctrlDigitPages = <LogicalKeyboardKey, int>{
+    LogicalKeyboardKey.digit1: NavPage.portfolio,
+    LogicalKeyboardKey.digit2: NavPage.decision,
+    LogicalKeyboardKey.digit3: NavPage.review,
+    LogicalKeyboardKey.digit4: NavPage.data,
+    LogicalKeyboardKey.digit5: NavPage.params,
+    LogicalKeyboardKey.digit6: NavPage.more,
+    LogicalKeyboardKey.numpad1: NavPage.portfolio,
+    LogicalKeyboardKey.numpad2: NavPage.decision,
+    LogicalKeyboardKey.numpad3: NavPage.review,
+    LogicalKeyboardKey.numpad4: NavPage.data,
+    LogicalKeyboardKey.numpad5: NavPage.params,
+    LogicalKeyboardKey.numpad6: NavPage.more,
+  };
+
+  /// 主键盘 1..6 / 小键盘 1..6（SingleActivator 兜底绑定用）。
+  static const List<LogicalKeyboardKey> _ctrlDigitKeys = <LogicalKeyboardKey>[
+    LogicalKeyboardKey.digit1,
+    LogicalKeyboardKey.digit2,
+    LogicalKeyboardKey.digit3,
+    LogicalKeyboardKey.digit4,
+    LogicalKeyboardKey.digit5,
+    LogicalKeyboardKey.digit6,
+  ];
+  static const List<LogicalKeyboardKey> _ctrlNumpadKeys = <LogicalKeyboardKey>[
+    LogicalKeyboardKey.numpad1,
+    LogicalKeyboardKey.numpad2,
+    LogicalKeyboardKey.numpad3,
+    LogicalKeyboardKey.numpad4,
+    LogicalKeyboardKey.numpad5,
+    LogicalKeyboardKey.numpad6,
+  ];
+
+  /// Ctrl 是否按下（左/右/generic 三种键位都认）。真机上 `isControlPressed` 只看左右键，
+  /// 而某些输入通道只上报 generic `control`，所以这里额外兜一层。
+  static bool _ctrlDown() {
+    final hw = HardwareKeyboard.instance;
+    if (hw.isControlPressed) return true;
+    final pressed = hw.logicalKeysPressed;
+    return pressed.contains(LogicalKeyboardKey.controlLeft) ||
+        pressed.contains(LogicalKeyboardKey.controlRight) ||
+        pressed.contains(LogicalKeyboardKey.control);
+  }
+
+  /// 带修饰键的快捷键走原始按键回调（可靠），无修饰键的 F5 / Esc 仍交给 [CallbackShortcuts]。
+  KeyEventResult _onKeyEvent(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent && event is! KeyRepeatEvent) return KeyEventResult.ignored;
+    if (!_ctrlDown()) return KeyEventResult.ignored;
+    final page = _ctrlDigitPages[event.logicalKey];
+    if (page != null) {
+      _open(page);
+      return KeyEventResult.handled;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.keyF) {
+      SearchFocusRegistry.focus(_index);
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
   /// F5：同步行情并计算。执行中直接忽略（不让快捷键排队叠任务）。
   void _syncNow() {
     if (widget.controller.busy) return;
@@ -313,21 +375,22 @@ class _AppShellState extends State<AppShell> {
   Widget build(BuildContext context) {
     return CallbackShortcuts(
       bindings: <ShortcutActivator, VoidCallback>{
-        const SingleActivator(LogicalKeyboardKey.digit1, control: true): () => _open(NavPage.portfolio),
-        const SingleActivator(LogicalKeyboardKey.digit2, control: true): () => _open(NavPage.decision),
-        const SingleActivator(LogicalKeyboardKey.digit3, control: true): () => _open(NavPage.review),
-        const SingleActivator(LogicalKeyboardKey.digit4, control: true): () => _open(NavPage.data),
-        const SingleActivator(LogicalKeyboardKey.digit5, control: true): () => _open(NavPage.params),
-        const SingleActivator(LogicalKeyboardKey.digit6, control: true): () => _open(NavPage.more),
-        const SingleActivator(LogicalKeyboardKey.f5): _syncNow,
+        // 带 Ctrl 的组合首先走 [_onKeyEvent]（真机上 generic control / 小键盘要单独认）；
+        // 这里再挂一份 SingleActivator 作兜底，两条路径任一命中即可，互不冲突。
+        for (var i = 0; i < 6; i++) ...{
+          SingleActivator(_ctrlDigitKeys[i], control: true): () => _open(i),
+          SingleActivator(_ctrlNumpadKeys[i], control: true): () => _open(i),
+        },
         const SingleActivator(LogicalKeyboardKey.keyF, control: true): () =>
             SearchFocusRegistry.focus(_index),
+        const SingleActivator(LogicalKeyboardKey.f5): _syncNow,
         const SingleActivator(LogicalKeyboardKey.escape): () => Navigator.of(context).maybePop(),
       },
       // autofocus 让快捷键在没有焦点时也能生效；焦点可见性用默认 focusColor + 外框。
       child: Focus(
         focusNode: _shellFocus,
         autofocus: true,
+        onKeyEvent: _onKeyEvent,
         child: _buildShell(context),
       ),
     );

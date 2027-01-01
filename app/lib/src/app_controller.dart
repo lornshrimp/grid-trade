@@ -707,7 +707,7 @@ class AppController extends ChangeNotifier {
   // 计算
   // ---------------------------------------------------------------------------
 
-  Future<String> _runJob(String kind, {bool full = false}) async {
+  Future<String> _runJob(String kind, {bool full = false, CalcScope? scope}) async {
     final override = debugJobOverride;
     if (override != null) return override(kind, full); // 测试替身：不跑真实行情同步
     _lastJobMetrics = <String, Object?>{};
@@ -725,7 +725,8 @@ class AppController extends ChangeNotifier {
         case 'syncCalendar':
           return runSyncCalendarJob(db, _onCalcProgress);
         case 'calc':
-          return runCalcJob(db, _onCalcProgress, full: full, isCancelled: isCancelled, metrics: metrics);
+          return runCalcJob(db, _onCalcProgress,
+              full: full, isCancelled: isCancelled, metrics: metrics, scope: scope);
         case 'paramsRecalc':
           return runParamsRecalcJob(db, _onCalcProgress);
         default:
@@ -740,6 +741,7 @@ class AppController extends ChangeNotifier {
       kind: kind,
       full: full,
       onProgress: _onCalcProgress,
+      extra: scope == null ? const {} : <String, Object?>{'scope': scope.toJson()},
       control: control,
       onMetrics: (m) => _lastJobMetrics = m,
     );
@@ -1053,10 +1055,23 @@ class AppController extends ChangeNotifier {
   Future<TradeAutoSyncState> autoSyncState() => autoSync.loadState();
 
   /// 保存同步设置（启动时是否检查 / 监视路径 / 忽略代码 / 默认持有人与渠道）。
+  ///
+  /// 「忽略的证券代码」这一份清单同时也是「不取行情」的清单（见 IgnoredCodesService）：
+  /// 新增忽略 → 立即删掉该代码的指标/阈值/决策行（不取行情、不算决策，持仓与账本照旧）；
+  /// 移出忽略且本来就在追踪里 → 清 L4–L6 水位并在后台补算，让它重新取行情、重新算指标。
   /// 保存后 0.4 秒做一次检查（指纹没变会自动跳过）。
   Future<void> saveAutoSyncSettings(TradeAutoSyncSettings s) async {
+    final before = await autoSync.loadSettings(defaultAutoSyncSettings());
     await autoSync.saveSettings(s);
     notifyListeners();
+    if (!_sameCodes(before.excludedCodes, s.excludedCodes)) {
+      final added = s.excludedCodes.difference(before.excludedCodes);
+      final removed = before.excludedCodes.difference(s.excludedCodes);
+      final needRecalc = await tracking.applyIgnoredChange(added: added, removed: removed);
+      if (needRecalc && !busy && dbPath != null) {
+        unawaited(_runJob('calc').catchError((Object _) => ''));
+      }
+    }
     if (dbPath == null) return; // 内存库（widget 测试）不启定时器
     _autoSyncKick?.cancel();
     _autoSyncKick = Timer(const Duration(milliseconds: 400), () => _autoSyncTick());
@@ -1156,21 +1171,36 @@ class AppController extends ChangeNotifier {
   /// 某代码是否在追踪范围（当前持仓自动纳入 ∪ 手动添加）。
   Future<bool> isTracked(String code) async => (await tracking.trackedCodes()).contains(code.trim().toUpperCase());
 
-  /// 手工记一笔并重算：写库 → 清 L2–L6 → 增量重算 → 返回「已记账并重算：持仓 X 只、决策更新到 YYYY-MM-DD」。
+  static bool _sameCodes(Set<String> a, Set<String> b) => a.length == b.length && a.containsAll(b);
+
+
+  /// 手工记一笔并重算：写库 → 按受影响范围局部重算 → 返回「已记账并重算：持仓 X 只、决策更新到 YYYY-MM-DD」。
+  ///
+  /// 局部重算（[CalcScope]）只重写这笔流水所在账户、这个日期及之后的账本行，不再清空 L2–L6
+  /// 全库重建（那是 2 分钟级等待的来源）；只有账本口径升级、行情基准替换等情形才会自动退回全量。
   ///
   /// 重算失败不回滚账本：返回的 [ManualTradeResult.recorded] 仍为 true，消息说明失败原因并指引
   /// 到「数据管理 → 数据体检」重试；只有写库本身失败才 recorded=false。
   Future<ManualTradeResult> addManualTrade(ManualTradeInput input) async {
     final code = input.code.trim().toUpperCase();
     ManualTradeResult? out;
-    await _run('记账并重算（约 1 分钟）…', () async {
-      final s = await ImportService(db).addManualTrade(input);
+    await _run('记账并重算…', () async {
+      final svc = ImportService(db);
+      final wasTracked = await isTracked(code);
+      final s = await svc.addManualTrade(input);
       if (s.inserted != 1) throw '写入失败：没有新增流水（可能被去重）';
-      await tracking.invalidateLedgerAndCalc();
+      var scope = await svc.scopeForChange(
+        code: code,
+        date: input.date,
+        holder: input.holder,
+        channel: input.channel,
+      );
+      // 这笔流水让一只此前没追踪的标的进入追踪范围 → 它的历史指标/决策要全量补写。
+      if (!wasTracked && await isTracked(code)) scope = scope.copyWith(fullDownstream: true);
       final String latest;
       final int heldCount;
       try {
-        await _runJob('calc');
+        await _runJob('calc', scope: scope);
         latest = (await queries.latestDecisionDate()) ?? '—';
         heldCount = (await tracking.heldQuantities()).length;
       } catch (e) {
@@ -1198,18 +1228,22 @@ class AppController extends ChangeNotifier {
     return out ?? ManualTradeResult(ok: false, recorded: false, message: message ?? '正在执行其他任务，未记账', code: code, name: input.name);
   }
 
-  /// 编辑一条手工录入的流水并重算（v1.0 需求 7.4）：单事务更新 → 失效 L2–L6 → 增量重算。
+  /// 编辑一条手工录入的流水并重算（v1.0 需求 7.4）：单事务更新 → 按改动范围局部重算。
   /// 非手工来源的行由 [ImportService.updateManualTrade] 抛 [StateError]（提示改源文件后重新同步）。
   Future<ManualTradeResult> updateManualTrade(int id, ManualTradeInput input) async {
     final code = input.code.trim().toUpperCase();
     ManualTradeResult? out;
-    await _run('修改手工记录并重算（约 1 分钟）…', () async {
+    await _run('修改手工记录并重算…', () async {
+      final trackedBefore = await tracking.trackedCodes();
       final s = await ImportService(db).updateManualTrade(id, input);
-      await tracking.invalidateLedgerAndCalc();
+      var scope = s.scope;
+      // 改动让追踪范围变化（新增或移除某只标的）→ 下游 L4–L6 全量补写。
+      final trackedAfter = await tracking.trackedCodes();
+      if (!_sameCodes(trackedBefore, trackedAfter)) scope = scope.copyWith(fullDownstream: true);
       final String latest;
       final int heldCount;
       try {
-        await _runJob('calc');
+        await _runJob('calc', scope: s.scope);
         latest = (await queries.latestDecisionDate()) ?? '—';
         heldCount = (await tracking.heldQuantities()).length;
       } catch (e) {
@@ -1234,14 +1268,20 @@ class AppController extends ChangeNotifier {
   }
 
   /// 删除一条手工录入的流水并重算（只影响账本与后续决策；不触碰 Excel 导入 / 历史迁移的流水）。
-  Future<void> deleteManualTrade(int id) => _run('删除手工记录并重算（约 1 分钟）…', () async {
-        final ok = await ImportService(db).deleteManualTrade(id);
+  Future<void> deleteManualTrade(int id) => _run('删除手工记录并重算…', () async {
+        final svc = ImportService(db);
+        final before = await svc.scopeOfTrade(id);
+        if (before == null) throw '这条流水不存在（可能已被删除）';
+        final wasTracked = await isTracked(before.code);
+        final ok = await svc.deleteManualTrade(id);
         if (!ok) throw '这条流水不存在（可能已被删除）';
-        await tracking.invalidateLedgerAndCalc();
+        var scope = before.scope;
+        // 删掉最后一条相关流水 → 该标的退出追踪范围，下游要全量补写（不再有它的行）。
+        if (wasTracked && !await isTracked(before.code)) scope = scope.copyWith(fullDownstream: true);
         final String latest;
         final int heldCount;
         try {
-          await _runJob('calc');
+          await _runJob('calc', scope: scope);
           latest = (await queries.latestDecisionDate()) ?? '—';
           heldCount = (await tracking.heldQuantities()).length;
         } catch (e) {
