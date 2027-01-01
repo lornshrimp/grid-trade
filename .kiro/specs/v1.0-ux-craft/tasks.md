@@ -108,10 +108,12 @@
 
 ## Wave 6：验证与收尾（需求 10）
 
-- [ ] 6.1 全量验证：确认不改表结构（schemaVersion 仍 3）、未引入第三方依赖；`core_calc` / `data` / `app` 三侧 `analyze` 0 issue、`test` 全绿（基线 45 / 172+新增 / 57+新增）；本地库副本按 `docs/ux-review-v1.0.md` 第 9 节 8 个任务手测并登记 SEQ
+- [ ] 6.1 全量验证（自动化部分已完成，人工 SEQ 待补）：确认不改表结构（schemaVersion 仍 3）、未引入第三方依赖；`core_calc` / `data` / `app` 三侧 `analyze` 0 issue、`test` 全绿（基线 45 / 172+新增 / 57+新增）；本地库副本按 `docs/ux-review-v1.0.md` 第 9 节 8 个任务手测并登记 SEQ
   _Requirements: 10.1, 10.2, 10.3, 10.4_
-- [ ] 6.2 文档同步：`docs/07` 新增第 21 节（落地形态 + 验证数字）、`docs/ux-review-v1.0.md` 状态与 18 项状态、`README.md` 进度与 spec 清单、`CHANGELOG.md`、`AGENTS.md`、`docs/README.md` 索引
+  _注（2027-01-01 实施）：① `core_calc` 45 passed（含 L3 对拍 345,032 单元格 0 失败）、`data` 187 passed / 3 skipped、`app` 122 passed，三侧 analyze 均 0 issue；`schemaVersion` 仍 3、`pubspec*` 自开源发布以来无改动（未引第三方依赖）。② 真实库副本试跑：把 `%LOCALAPPDATA%\grid_trade\grid_trade.sqlite` 与 `.key` 复制到 `_analysis\ux-manual\`，用 `GRID_TRADE_DB` 指向副本跑 `tools\build_windows.ps1 -Mode release` 产物；实测启动约 3 秒即见三级新鲜度条 + 4 主数字 + 下一步（缓存渲染、不阻塞），启动自动检查流水新增 6 笔 / 跳过重复 16,335 笔。③ **未完成**：当次桌面自动化输入通道不可用（CU 绑定后窗口拿不到前台焦点，`INPUT_FOCUS_CHANGED`），第 9 节 8 条的点击部分无法代跑，SEQ 登记表留空待用户本人补齐；同路径已由 `navigation_test` / `trade_autosync_test` / `manual_trade_edit_test` / `holding_drawer_test` / `text_scale_test` / `ui_error_test` 覆盖。④ 待补：在 `docs/07` 第 26.3 节表内登记 8 条 SEQ（目标：任务 1–3 ≥ 6 分、任务 5/7 ≥ 5 分）。_
+- [x] 6.2 文档同步：`docs/07` 新增第 21 节（落地形态 + 验证数字）、`docs/ux-review-v1.0.md` 状态与 18 项状态、`README.md` 进度与 spec 清单、`CHANGELOG.md`、`AGENTS.md`、`docs/README.md` 索引
   _Requirements: 10.5_
+  _注（2027-01-01 实施）：`docs/07` 新增第 26 节（26.1 全六波落地形态 / 26.2 三侧验证数字 / 26.3 副本试跑与未完成项 / 26.4 文档同步清单，节号顺延到 26 因 §21–25 已用）；`docs/ux-review-v1.0.md` 头部状态改「已落地（v1.0 收口，32/33）」，新增 4.1 节 18 项落地状态表（编号 / 波次 / 落地形态 / 状态）；`README.md` 进度与 spec 清单改 32/33 并加 Wave 6 验证行；`CHANGELOG.md` 补 Wave 6 条目；`AGENTS.md` 补 Wave 6 段与「下一步」；`docs/README.md` 更新 `07` 与 `ux-review-v1.0.md` 两行状态。_
 
 ## Task Dependency Graph
 

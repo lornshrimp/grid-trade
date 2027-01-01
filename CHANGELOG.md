@@ -15,6 +15,12 @@
 - 测试：`core_calc` 新增 T+0 同日买卖 4 条（**45 passed**）；`app` 新增 syncAndCalc 刷流水 1 条、其余展开 1 条（**57 passed**）；`data` 脱敏示例快照随表更新（**164 passed / 3 skipped**）；三侧 analyze 0 issue。本地库副本对账/验证脚本 `tool/diag_trades.dart`、`diag_ledger_qty.dart`、`verify_ledger_qty.dart` 留在 `packages/data/tool/`（只读）。
 
 ### Added
+- **v1.0 Wave 6 完成：全量验证与文档收尾（2027-01-01，`.kiro/specs/v1.0-ux-craft` 32/33，任务 6.1 自动化部分 / 6.2，见 `docs/07` 第 26 节）**：无代码改动，只做验证与文档同步。
+  - **三侧验证**：`packages/core_calc` analyze 0 issue / **45 passed**（含 L3 对拍 345,032 单元格 0 失败）；`packages/data` analyze 0 issue / **187 passed / 3 skipped**；`app` analyze 0 issue / **122 passed**。
+  - **红线自查**：`schemaVersion` 仍为 3（`database.dart` 自开源发布以来无改动、无新增迁移）；`app/pubspec.yaml` / `pubspec.lock` / `packages/*/pubspec.yaml` 无改动（v1.0 全程未引入第三方依赖）。
+  - **真实库副本试跑**（原库只读）：复制 `grid_trade.sqlite` 与其 `.key` 到 `_analysis\ux-manual\`（已 gitignore），`GRID_TRADE_DB` 指向副本运行 Release 包。实测启动约 3 秒即见三级新鲜度条（流水 / 行情 / 决策均为 12-31「已是最新」）+ 4 张主数字卡 + 下一步入口，状态条同时显示「正在同步行情并计算…下面先显示上一次的结果」，首屏不被阻塞；启动自动检查流水新增 6 笔、跳过重复 约 1.6 万笔、扫描交割单 4 个文件后增量重算，收据可关闭。
+  - **未完成项**：当次桌面自动化输入通道不可用（绑定后窗口拿不到前台焦点，`INPUT_FOCUS_CHANGED`，点击与键盘一律被拒），`docs/ux-review-v1.0.md` 第 9 节的 8 条点击复测无法代跑，SEQ 登记留待用户本人补齐（目标：任务 1–3 ≥ 6 分、任务 5/7 ≥ 5 分）；同路径已由 `navigation_test` / `trade_autosync_test` / `manual_trade_edit_test` / `holding_drawer_test` / `text_scale_test` / `ui_error_test` 覆盖。
+  - **文档**：`docs/07` 新增第 26 节（落地形态 + 验证数字 + 副本试跑）、`docs/ux-review-v1.0.md` 状态改「已落地（v1.0 收口，32/33）」并新增 4.1 节 18 项落地状态表、`README.md` / `AGENTS.md` / `docs/README.md` / 本文件同步；`check-spec.ps1` 任务 32/33、0 错误 0 警告。
 - **v1.0 Wave 5 完成：导航 9→6、快捷键、字号三档、窄窗与错误口径（2027-01-01，`.kiro/specs/v1.0-ux-craft` 31/33，任务 5.1–5.8，见 `docs/07` 第 25 节、DEC-016/017）**：不改表结构、不新增依赖、不改计算口径。
   - **导航**：`NavPage` 收敛为 `portfolio 0 / decision 1 / review 2 / data 3 / params 4 / more 5`（`count = 6`），旧名 `dashboard/brief/suggestions/backtest/help` 直接删除。新增 `DecisionPage`（`TabBar`：今天做什么 = 原盘后简报 / 明细 = 原决策台；AppBar 只留 `SyncMenuButton` + TabBar），两个子页以 `embedded: true` 内嵌，逻辑零改动；新增 `MorePage`（建议版本 / 回测 / 帮助 / 关于 四卡 push 二级路由 + 设置区：字号 / 涨跌配色 / 数据目录）。跨页切 Tab 走一次性 `kDecisionTabRequest`。
   - **键盘**：`CallbackShortcuts` 挂在外壳 —— `Ctrl+1..6` 切页、`F5` 同步（busy 时忽略）、`Ctrl+F` 聚焦当前页搜索框（新增 `SearchFocusRegistry`，页面登记/注销自己的 `FocusNode`）、`Esc` 关最上层弹窗/抽屉。
