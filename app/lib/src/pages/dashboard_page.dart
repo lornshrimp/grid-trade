@@ -108,7 +108,10 @@ class _DashboardPageState extends State<DashboardPage> {
 
   Future<_DashData> _load() async {
     final q = widget.controller.queries;
-    final tracked = await widget.controller.tracking.list();
+    // 决策台只认真正进入追踪范围的标的：被列入「忽略的证券代码」（不取行情）的持仓
+    // 不在追踪范围里（TrackingService.trackedCodes 会减掉它们），决策表、日期覆盖数与
+    // 「暂无决策」清单都不应再出现它们 —— 它们仍是一条真实持仓，只在组合页体现。
+    final tracked = (await widget.controller.tracking.list()).where((t) => !t.isExcluded).toList();
     final trackedCodes = {for (final t in tracked) t.code};
     final dateCounts = await q.decisionDateCounts(limit: 250);
     final dates = [for (final e in dateCounts) e.date];

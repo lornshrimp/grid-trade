@@ -112,4 +112,33 @@ void main() {
     expect(find.text('13.450 × 1,500 股 ≈ ¥20,175.00'), findsOneWidget);
     expect(find.text('¥62,187.00'), findsWidgets);
   });
+
+  testWidgets('被忽略的持仓（不取行情）不出现在决策明细的「追踪中但暂无决策」清单里', (tester) async {
+    tester.view.physicalSize = const Size(1500, 1100);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    final db = AppDatabase.memory();
+    addTearDown(db.close);
+    await _seed(db);
+    // 再记一只已持仓、但被列进「忽略的证券代码」的品种（如场外货币基金）：不取行情、无决策
+    await db.customStatement(
+      "INSERT INTO dim_instruments (code, name, invest_type, invest_way, is_active, is_invested) VALUES ('940018', '某货币基金', '基金', '场外', 1, 1)",
+    );
+    await db.customStatement(
+      'INSERT INTO fact_trades (code, date, trade_class, qty, amount, dedup_key, import_batch) '
+      "VALUES ('940018', '2026-12-25', 'buy', 10000, -10000, 'k2', 'tr-1')",
+    );
+    await TradeAutoSyncService(db).saveSettings(const TradeAutoSyncSettings(excludedCodes: {'940018'}));
+
+    final c = AppController(db);
+    await tester.pumpWidget(MaterialApp(home: DashboardPage(controller: c)));
+    await _settle(tester);
+
+    // 正常标的在表里；被忽略的不在表里，也不在「追踪中但暂无决策」清单里
+    expect(find.text('甲股'), findsWidgets);
+    expect(find.textContaining('940018'), findsNothing);
+    expect(find.textContaining('暂无决策的标的'), findsNothing);
+    // 追踪口径已经是过滤后的 1 只（持仓 1 · 手动 0）
+    expect(find.textContaining('追踪 1 只'), findsWidgets);
+  });
 }

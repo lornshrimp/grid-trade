@@ -322,6 +322,7 @@
 - 当前决定：用户已明确按 A 执行（「你不需要再做一个专门的排除取行情逻辑；手动添加了就照样取」）。
 - 状态：用户已确认
 - 影响范围与修改点：`packages/data/lib/src/calc/ignored_codes.dart`（新，读 `trade_autosync.settings`）、`tracking_service.dart`（`notQuotedCodes` / `trackedCodes` / `list` / `applyIgnoredChange`）、`portfolio_queries.dart`（缺行情只数）、`app/lib/src/background_jobs.dart`（同步跳过提示）、`app/lib/src/app_controller.dart`（保存设置时清账并视情况补算）、`app/lib/src/pages/data_page.dart`（沿用原输入框，改文案与说明；不加新输入框）、`packages/data/test/calc_scope_test.dart`、`docs/07` §26.6。
+- 补充（2027-01-01，`docs/07` §26.7 第 8 条）：决策台的「追踪列表」也必须按同一口径 —— `DashboardPage._load` 改用 `tracking.list().where((t) => !t.isExcluded)`，被忽略的持仓不再出现在「追踪中但当前交易日暂无决策的标的」、日期覆盖数（`决策 N/N`）与追踪只数里；它仍留在组合页作为真实持仓展示。
 
 ## DEC-020 `Ctrl+数字` / `Ctrl+F` 走原始 KeyEvent，`CallbackShortcuts` 只留 F5 / Esc 并保留兜底绑定
 
