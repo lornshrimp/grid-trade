@@ -17,8 +17,7 @@ Future<void> _settle(WidgetTester tester) async {
 }
 
 /// 组合页是长列表，靠滚动把目标区块带进视口再断言。
-/// 用「手动拖动 + 存在性探测」而不是 scrollUntilVisible：后者对 `.first`
-/// finder 在零命中时会直接抛 Bad state，而 ListView 懒构建时区块本就还没生成。
+/// v1.0 起组合页整列一次性构建（CustomScrollView + Column）：目标存在也要 ensureVisible 才算进视口。
 Future<void> _scrollTo(WidgetTester tester, Finder target) async {
   bool present() {
     try {
@@ -31,6 +30,9 @@ Future<void> _scrollTo(WidgetTester tester, Finder target) async {
   for (var i = 0; i < 80 && !present(); i++) {
     await tester.drag(find.byType(Scrollable).first, const Offset(0, -260));
     await tester.pump(const Duration(milliseconds: 120));
+  }
+  if (present()) {
+    await tester.ensureVisible(target.first);
   }
   await tester.pump(const Duration(milliseconds: 120));
 }
@@ -106,23 +108,33 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: PortfolioPage(controller: c, onOpenPage: (_) {})));
     await _settle(tester);
 
-    // 顶部：页面标题 + 口径说明 + 未纳入现金/场外资产
+    // 顶部：页面标题 + 一句结论（PortfolioHeadline）+ 未纳入现金/场外资产
     expect(find.text('投资组合'), findsOneWidget);
-    expect(find.textContaining('这里回答：我现在有什么'), findsOneWidget);
+    expect(find.byKey(const Key('portfolio-headline')), findsOneWidget);
+    expect(find.textContaining('浮动盈亏 +¥2,000.00'), findsWidgets);
+    expect(find.textContaining('体检 4 良好 / 1 留意 / 2 预警 / 1 待补数据'), findsWidgets);
     expect(find.textContaining('未纳入现金与场外资产'), findsOneWidget);
 
-    // 总览 KPI
+    // 首屏 4 个主数字（总市值 / 今日盈亏 / 浮动盈亏 / 累计总收益）
     expect(find.text('持仓总市值（场内）'), findsOneWidget);
     expect(find.text('¥67,000.00'), findsWidgets);
-    expect(find.text('浮动盈亏'), findsOneWidget);
+    expect(find.text('浮动盈亏'), findsWidgets);
     expect(find.text('¥2,000.00'), findsWidgets);
-    expect(find.text('今日盈亏'), findsWidgets);
-    await _scrollTo(tester, find.text('累计总收益'));
+    expect(find.text('今日盈亏'), findsOneWidget);
     expect(find.text('累计总收益'), findsOneWidget);
     expect(find.text('¥32,000.00'), findsWidgets);
-    await _scrollTo(tester, find.text('已实现 + 分红'));
+    // 其余 4 项收在「更多指标 ▾」里，点击展开
+    expect(find.text('已实现 + 分红'), findsNothing);
+    await tester.tap(find.byKey(const Key('kpi-more-toggle')));
+    await _settle(tester);
     expect(find.text('已实现 + 分红'), findsOneWidget);
     expect(find.text('¥30,000.00'), findsWidgets);
+    expect(find.text('投入成本'), findsOneWidget);
+    expect(find.text('等效等权只数'), findsOneWidget);
+    // 再收起，恢复默认首屏
+    await tester.tap(find.byKey(const Key('kpi-more-toggle')));
+    await _settle(tester);
+    expect(find.text('已实现 + 分红'), findsNothing);
 
     // 健康度：分项 + 计数概览（不出综合分）
     await _scrollTo(tester, find.text('健康度体检'));

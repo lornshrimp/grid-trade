@@ -28,6 +28,10 @@ Future<void> _scrollTo(WidgetTester tester, Finder target) async {
     await tester.drag(find.byType(Scrollable).first, const Offset(0, -260));
     await tester.pump(const Duration(milliseconds: 120));
   }
+  // v1.0 起组合页整列一次性构建：元素存在时也要先滚进视口才能点击。
+  if (present()) {
+    await tester.ensureVisible(target.first);
+  }
   await tester.pump(const Duration(milliseconds: 120));
 }
 

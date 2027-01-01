@@ -1,6 +1,6 @@
 # v1.0 体验收口（ux-craft）— 任务（tasks）
 
-> 状态：**进行中（11/33）**，Wave 1 已完成；Wave 2 已完成（2.1 新鲜度查询、2.2 FreshnessBar、2.3 SyncMenuButton、2.4 分段进度、2.5 取消语义、2.6 收据与最近动作）；下一步 Wave 3（3.1 起）。前置：`v0.9-portfolio-cockpit`（14/14）、`v0.9.1-health-deepening`（10/10）。
+> 状态：**进行中（18/33）**，Wave 1 已完成；Wave 2 已完成（2.1 新鲜度查询、2.2 FreshnessBar、2.3 SyncMenuButton、2.4 分段进度、2.5 取消语义、2.6 收据与最近动作）；Wave 3 已完成（3.1 粘性子导航、3.2 结论句与主数字、3.3 下一步与去重、3.4 环形图、3.5 表头排序、3.6 列显隐、3.7 组合筛选与表尾合计）；下一步 Wave 4（4.1 起）。前置：`v0.9-portfolio-cockpit`（14/14）、`v0.9.1-health-deepening`（10/10）。
 > 方案来源：`docs/ux-review-v1.0.md`（18 项 UX3-01…18）；设计见同目录 `design.md`；待拍板见 `docs/decision-log.md` DEC-008…DEC-012。
 > 进度核对：`pwsh -NoProfile -File <kiro-project-manager>/scripts/check-spec.ps1 -SpecDir .kiro/specs/v1.0-ux-craft`
 
@@ -39,20 +39,27 @@
 
 ## Wave 3：组合页首屏、分布图与表格能力（需求 5、6）
 
-- [ ] 3.1 组合页改 `CustomScrollView` + 段 `SectionHeader`（`GlobalKey`）+ 粘性子导航（体检 / 分布 / 走势 / 今日 / 明细，点击滚动、滚动吸附、当前段高亮），保留下拉刷新
+- [x] 3.1 组合页改 `CustomScrollView` + 段 `SectionHeader`（`GlobalKey`）+ 粘性子导航（体检 / 分布 / 走势 / 今日 / 明细，点击滚动、滚动吸附、当前段高亮），保留下拉刷新
   _Requirements: 5.4_
-- [ ] 3.2 新增 `portfolio_headline.dart`（结论句，四种句式：正常 / 无持仓 / 计算中 / 行情未同步）与 4 主数字卡（各带较上一交易日比较，缺失不猜）+ 「更多指标 ▾」折叠其余 4 项
+  _注（2027-01-01 实施）：新增 `app/lib/src/widgets/section_header.dart`（`SectionHeader`）。`portfolio_page.dart` 改 `CustomScrollView`：头部 `SliverToBoxAdapter`（FreshnessBar → PortfolioHeadline → NextActionTile → 更多指标 / 口径自检）→ `SliverPersistentHeader(pinned)` 子导航（`_SubNavDelegate`，ChoiceChip，Key `subnav-health/allocation/history/changes/holdings`，当前段高亮）→ 正文 `SliverToBoxAdapter(Column)`（五段各带 `GlobalKey` 的 SectionHeader + `_panel`）。正文一次构建（非懒加载）使 `_jumpTo` 可 `Scrollable.ensureVisible` 后按子导航高度（48 + 8）回退偏移；`_onScroll` 以段头全局 dy ≤ 150 判定当前段，仅段变化时 setState；下拉刷新沿用 `RefreshIndicator`。_
+- [x] 3.2 新增 `portfolio_headline.dart`（结论句，四种句式：正常 / 无持仓 / 计算中 / 行情未同步）与 4 主数字卡（各带较上一交易日比较，缺失不猜）+ 「更多指标 ▾」折叠其余 4 项
   _Requirements: 5.1, 5.2, 5.3_
-- [ ] 3.3 `NextActionTile`（有需调整 → 去决策清单；否则看体检 / 看分布）+ 去重（组合页移除 `PortfolioSnapshotBar`；「今日变化」去掉重复的今日盈亏大字，改为驱动因素）+ 极限状态（0 只 / 1 只 / 200 只 / 全缺行情）回归
+  _注（2027-01-01 实施）：`app/lib/src/widgets/portfolio_headline.dart`（`portfolioHeadlineText({s,h,busy})` 四句式：正常 `浮动盈亏 +¥X（+Y%） · 今日 +¥Z · 体检 a 良好 / b 留意 / c 预警 [/ d 待补数据]`、无持仓、计算中 `kHeadlineBusyText`、行情未同步（全部持仓无行情 `unpricedCount >= holdingsCount`）；`PortfolioHeadline` = 结论句（Key `portfolio-headline`）+ 数据口径行（数据到 / 上一持仓日 / 落后 N 交易日 / 未纳入现金与场外资产）+ 4 张 `_MainKpi`（Key `headline-kpi-marketValue/todayPnl/pnl/cumulative`：持仓总市值（场内）/ 今日盈亏 / 浮动盈亏 / 累计总收益；总市值卡带「较上一交易日 ±¥（±%）」来自 `PortfolioChanges.todayPnl/todayPct`，缺失时改展示只数不猜）；折叠的 4 项（投入成本 / 已实现 + 分红 / 累计净投入 / 等效等权只数）由页面 `Key('kpi-more-toggle')` 展开（`_KpiCard` 沿用）。_
+- [x] 3.3 `NextActionTile`（有需调整 → 去决策清单；否则看体检 / 看分布）+ 去重（组合页移除 `PortfolioSnapshotBar`；「今日变化」去掉重复的今日盈亏大字，改为驱动因素）+ 极限状态（0 只 / 1 只 / 200 只 / 全缺行情）回归
   _Requirements: 5.5, 5.6_
-- [ ] 3.4 新增 `app/lib/src/widgets/allocation_donut.dart`（`CustomPainter` 自绘、扇区 ≤ 8 + 其余、四维 `SegmentedButton` 切换、与行联动、`Semantics` 标签、中心总额），接入资产分布段；`allocation_donut_test.dart`
+  _注（2027-01-01 实施）：`NextActionTile`（Key `next-action-tile`）：优先 `health.suggestions` 中 target 为 decisionPage 的建议 → 按钮「去决策清单」（Key `next-action-primary`），否则第一条建议 →「去处理」；无建议 → 「看体检」（Key `next-action-health`，滚到体检段）/「看分布」（Key `next-action-allocation`，滚到分布段）；行内带 `actionSignal` 摘要。去重：组合页无 `PortfolioSnapshotBar`（仅决策台/简报）；「今日变化与关注」删去今日盈亏大字与「不含资金流影响」，只留今日成交 / 持仓变动 / 涨跌贡献 / 今日关注。极限状态回归：0 只（空态）、1 只且全缺行情（结论句「1 只持仓都还没有行情」不猜市值）、205 只（见 3.7）。_
+- [x] 3.4 新增 `app/lib/src/widgets/allocation_donut.dart`（`CustomPainter` 自绘、扇区 ≤ 8 + 其余、四维 `SegmentedButton` 切换、与行联动、`Semantics` 标签、中心总额），接入资产分布段；`allocation_donut_test.dart`
   _Requirements: 6.1, 6.2_
-- [ ] 3.5 持仓表表头排序（六列可点、升降切换、表头箭头 + 高亮、默认市值降序、稳定排序）
+  _注（2027-01-01 实施）：`AllocationDimension{byType,byIndex,byPnl,byAccount}`（成员名避开 Enum.index）、`AllocationSlice`、`buildDonutSlices`（>8 片 → 前 7 + 「其余 N 只」isRest 片）、`AllocationChart`（`key: donut-dimension` 的 `SegmentedButton`，各项 Key `donut-dim-<name>`；中心「维度 · 合计」+ 总额；`CustomPaint` + `_DonutPainter` 描边环形（选中加粗，其余降透明度）；`GestureDetector` 命中扇区 / 图例 `donut-legend-<key>` 回调 `onSelect`，其余片回调 `onSelectRest`；颜色由 `cs.primary` 经 HSLColor 派生 8 色阶，其余片用 `cs.outline`，不用涨跌色、不写色值字面量；`Semantics` 图级 label + 每行图例 label）。页面侧 `_onDonutSelect`：盈亏片 → 对应预设 + 滚到明细；类型片 → 切换类型筛选 + 滚到明细；未绑定指数片 → 切换「未绑指数」+ 滚到明细；其余片 → 展开「其余 X 只」；指数 / 账户片只滚到明细。资产分布各列表小标题改为「类型明细 / Top N 与其余 / 盈亏分桶 / 指数归属 / 账户明细」（「按类型…」只留给维度切换）。_
+- [x] 3.5 持仓表表头排序（六列可点、升降切换、表头箭头 + 高亮、默认市值降序、稳定排序）
   _Requirements: 6.3_
-- [ ] 3.6 持仓表列显隐（「列」菜单，至少可隐藏 类型 / 最近成交 / 账号数）+ 持久化 `ui.holdings_columns`（坏值回落全显示）
+  _注（2027-01-01 实施）：`DataTable(sortColumnIndex / sortAscending)` + 六列 `DataColumn(onSort)`：数量 / 市值 / 权重 / 浮动盈亏 / 收益率 / 今日；`_sorted` 用 `(原序, 行)` 索引对比较并 tie-break 原序（稳定排序）；默认 `marketValue` 降序；点当前列切换升降，换列从降序开始（`_onSortColumn`）。删除旧的「排序」下拉（`_HoldingSort`）。_
+- [x] 3.6 持仓表列显隐（「列」菜单，至少可隐藏 类型 / 最近成交 / 账号数）+ 持久化 `ui.holdings_columns`（坏值回落全显示）
   _Requirements: 6.4_
-- [ ] 3.7 组合筛选（类型 × 盈亏区间 × 是否绑指数 × 是否持有中，chip 作预设）+ 表尾合计 + 200 行上限与「显示全部」；`holdings_table_test.dart` 覆盖排序 / 列 / 组合筛选 / 200 只响应
+  _注（2027-01-01 实施）：`_kCols` + `kHideableHoldingColumns = ['type','avgCost','price','accounts','lastTrade']`（类型 / 成本价 / 现价 / 账号数 / 最近成交；新增「账号数」列显示 `accountCount`）；`PopupMenuButton`（Key `holdings-columns-menu`，项 Key `col-toggle-<id>`，`CheckedPopupMenuItem`）→ `_toggleColumn` 先 setState 再 `UiSettings.setHiddenHoldingColumns` 写 `ui.holdings_columns`（复用 Wave 1 已存在的解析/坏值回落逻辑）；页面 `didChangeDependencies` 同步 `context.uiSettingsOrNull` 并监听。_
+- [x] 3.7 组合筛选（类型 × 盈亏区间 × 是否绑指数 × 是否持有中，chip 作预设）+ 表尾合计 + 200 行上限与「显示全部」；`holdings_table_test.dart` 覆盖排序 / 列 / 组合筛选 / 200 只响应
   _Requirements: 6.5, 6.6_
+  _注（2027-01-01 实施）：`_HoldingFilter` 值对象 `{pnl: _PnlPreset(all/loss/deepLoss/profit), type: ''|typeLabel, unlinkedOnly, heldOnly=true}`；控件行：搜索（Key `holdings-search`）+ 盈亏预设 chip（Key `filter-pnl-<name>`，标签沿用「全部（N）/ 浮亏（N）/ 深亏 >20%（N）/ 盈利（N）」）+ FilterChip「未绑指数（N）」（Key `filter-unlinked`）+「列」菜单；类型 chip 仅在持仓含多种类型时出现（Key `filter-type-all` / `filter-type-<类型>`）并可与其余维度叠加；`heldOnly` 默认 true（明细本来就只列持有中标的）。表尾两行：原「共 N 只，合计市值 …（全组合 …）」+ 新增「表尾合计：市值 · 浮动盈亏（收益率）」（Key `holdings-footer-total`，按当前筛选集合）。行上限 30 → **200**（`kHoldingsPageSize`），超出给「显示全部 N 只」/「收起，只看前 200 只」。测试 `app/test/holdings_table_test.dart` 5 条（排序 / 列显隐与持久化 / 列坏值回落 / 组合筛选与表尾 / 1 只 + 205 只 + 全缺行情）；另 `portfolio_headline_test.dart` 7 条、`allocation_donut_test.dart` 3 条；更新 `portfolio_page_test.dart` 与 `index_link_batch_dialog_test.dart` 适配新首屏。_
 
 ## Wave 4：详情抽屉与流水直达（需求 7）
 

@@ -226,3 +226,19 @@
 - 状态：默认采用（待评估）
 - 影响范围与修改点：`packages/data/lib/src/calc/calc_pipeline.dart`、`packages/data/lib/src/job_cancel.dart`（新）、`app/lib/src/background_jobs.dart`（控制端口 + 段/标的边界）、`app/lib/src/app_controller.dart`（`cancelBusy`）、`docs/07` §22.5。
 
+
+## DEC-014 组合页单列整页构建、环形图只滚不动筛选、持仓表上限 200
+
+- 日期：2027-01-01
+- 阶段：技术（实施 3.1–3.7 时拍板）
+- 来源：`v1.0-ux-craft` 任务 3.1 / 3.4 / 3.7
+- 需要决定什么：三个实现取舍——① 粘性子导航「点击滚动到某段」如何在 `CustomScrollView` 里稳定拿到目标段偏移；② 环形图里「按指数 / 按账户」切片与明细表联动的深度；③ 持仓表默认展示行数。
+- 为什么需要拍板：都直接决定组合页的滚动体验与实现复杂度，且不影响任何计算口径。
+- 备选方案：
+  - ① A. 正文五段放进单个 `SliverToBoxAdapter(Column)`（整列一次构建）→ 所有 `GlobalKey` 都有 `RenderBox`，`_jumpTo` 可 `Scrollable.ensureVisible` 后按子导航高度（48 + 8）回退，简单可靠；B. 每段独立 `SliverToBoxAdapter`（懒构建）→ 远段无 `RenderBox`，需要估算偏移或分段补齐，复杂且滚动中段高亮漂移。
+  - ② A. 盈亏片 / 类型片 / 未绑定指数片 → 写入组合筛选并滚到明细段；指数片 / 账户片 → 只滚到明细段（明细表本就不按指数或账户筛选，硬加筛选要动查询或加第二套过滤状态）；其余片 → 展开「其余 X 只」；B. 给明细表加「按指数 / 按账户」过滤维度 → 超出现有需求 6.5 的四个维度。
+  - ③ A. 默认 200 行 + 「显示全部 N 只」；B. 维持旧的 30 行折叠（用户 60+ 只持仓时翻页太多）。
+- 我的建议（默认执行）：① A、② A、③ A。
+- 当前决定：默认按建议执行（`portfolio_page.dart` 单 `SliverToBoxAdapter(Column)`、`_onDonutSelect`、`kHoldingsPageSize = 200`）。
+- 状态：默认采用（待评估）
+- 影响范围与修改点：`app/lib/src/pages/portfolio_page.dart`、`app/lib/src/widgets/allocation_donut.dart`（新）、`app/lib/src/widgets/portfolio_headline.dart`（新）、`app/lib/src/widgets/section_header.dart`（新）、`docs/07` §23。

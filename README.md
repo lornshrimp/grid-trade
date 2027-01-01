@@ -27,10 +27,11 @@
 | v0.8 | 交易流水自动同步：持续监视 `家庭资产数据.xlsx`（只读交易流水表）与 `交割单` 文件夹（常见券商式 GBK 文本 .xls），文件变动自动入库并增量重算；跨文件 / 跨来源语义去重；忽略代码 949999 整行剔除；路径 / 忽略代码可配置 | ✅ 完成（2026-12-30，`.kiro/specs/v0.8-trade-autosync`） |
 | v0.9 | 投资组合看板：持仓总市值 / 成本 / 浮盈 / 今日盈亏、按类型与证券的分布、资金流调整走势与回撤、健康度体检、今日变化与关注、持仓明细；置顶并做默认首页；决策台/简报加组合快照条 | ✅ 完成（2026-12-30，`.kiro/specs/v0.9-portfolio-cockpit` 14/14，总纲 `docs/12`、界面 `docs/07` 第 17 节） |
 | v0.9.1 | 健康度深化：累计总收益口径自检（恒等式 vs 账本清仓收益）、指数关联批量补齐（本地候选建议 + 批量保存一次重算）、健康度第 9 项「估值分位」 | ✅ 完成（2026-12-30，`.kiro/specs/v0.9.1-health-deepening` 10/10，界面与验证 `docs/07` 第 18 节） |
-| v1.0 | 体验收口（ux-craft）：涨跌语义与语义色分离、单一同步入口 + 分段进度可取消 + 收据、流水/行情/决策三级新鲜度、导航 9→6、组合页首屏（结论句 + 4 主数字）、分布环形图与表格排序/列/筛选、持仓详情抽屉与流水直达、错误口径模板、字号三档与窄窗适配 | ⏳ 进行中（2027-01-01：**11/33**——Wave 1、Wave 2 完成（2.1–2.6：新鲜度查询 / FreshnessBar / SyncMenuButton / 分段进度 / 取消语义 / 收据与最近动作）；方案 `docs/ux-review-v1.0.md`、记录 `docs/07` §21–22） |
+| v1.0 | 体验收口（ux-craft）：涨跌语义与语义色分离、单一同步入口 + 分段进度可取消 + 收据、流水/行情/决策三级新鲜度、导航 9→6、组合页首屏（结论句 + 4 主数字）、分布环形图与表格排序/列/筛选、持仓详情抽屉与流水直达、错误口径模板、字号三档与窄窗适配 | ⏳ 进行中（2027-01-01：**18/33**——Wave 1、Wave 2、Wave 3 完成（1.1–1.5 语义色与反馈 / 2.1–2.6 新鲜度·统一同步·分段进度·取消·收据 / 3.1–3.7 组合页结论句·主数字·下一步·环形图·表头排序·列显隐·组合筛选）；方案 `docs/ux-review-v1.0.md`、记录 `docs/07` §21–23） |
 
 > **自用定位下的执行顺序**（2027-01-01 更新，`docs/12`）：`v0.8-trade-autosync` ✅ → **`v0.9-portfolio-cockpit` ✅（每天都要看的组合看板，已置顶为默认首页）** → **`v0.9.1-health-deepening` ✅（口径自检 · 指数关联批量补齐 · 估值分位）** → **`v0.7-brand-identity` ✅（3.2 安装后人工验收 2026-12-31 通过，8/8 收尾）** → **`v1.0-ux-craft`（体验收口，功能定型后的第一优先）** → v0.9.2 分类与目标（待定）/ v0.10 深化（候选）→ `v0.3-multiplatform`（有 Mac / 想在手机看组合时）。
 
+- 自动化验证（2027-01-01，v1.0 Wave 3 完成 18/33）：`app` 新增 `portfolio_headline_test.dart` 7 条、`allocation_donut_test.dart` 3 条、`holdings_table_test.dart` 5 条，更新 `portfolio_page_test.dart` / `index_link_batch_dialog_test.dart` 适配新首屏 → `flutter analyze` 0 issue、`flutter test` **96 passed**；`data` 178 passed / 3 skipped、`core_calc` 45 未改动；`check-spec.ps1` 任务 18/33、0 错误 0 警告。
 - 自动化验证（2027-01-01，v1.0 Wave 2 完成 11/33）：`data` 新增 `freshness_test.dart` 4 条 + `calc_cancel_test.dart` 2 条 → **178 passed / 3 skipped**；`app` 新增 `freshness_bar_test.dart` 2 条、`sync_menu_test.dart` 4 条、`job_progress_receipt_test.dart` 7 条并更新 `trade_autosync_test` / `background_job_test` 各 1 处回调签名 → `flutter analyze` 0 issue、`flutter test` **80 passed**；`core_calc` 未改动（45）；`check-spec.ps1` 任务 11/33、0 错误 0 警告。
 - 自动化验证（2027-01-01，v1.0 Wave 1）：`app` 新增 `test/trade_colors_test.dart` 10 条 + 更新 `brief_page_test` / `index_link_batch_dialog_test` 各 1 处 → `flutter analyze` 0 issue、`flutter test` **67 passed**；`core_calc` 45 / `data` 172 passed + 3 skipped 未改动；`check-spec.ps1` 对 `v1.0-ux-craft` 校验通过（验收标准 53 项、任务 5/33、waves 6 组，0 错误 0 警告）。
 - 自动化验证（2026-12-31，v1.0 体验收口立项）：本轮只新增评审与 spec 三件套（`docs/ux-review-v1.0.md`、`.kiro/specs/v1.0-ux-craft`），**未改任何代码**，故三侧测试基线不变（`core_calc` 45 / `data` 172 / `app` 57）；`check-spec.ps1` 对 `v1.0-ux-craft` 校验通过（验收标准 53 项、任务 0/33、waves 6 组，0 错误 0 警告）。
@@ -59,7 +60,7 @@
 | `docs/ux-review.md` / `ux-review-v0.4.md` / `ux-review-v1.0.md` | 界面体验评审记录（v1.0 体验收口依据） |
 | `docs/README.md` | 文档索引与文档规范 |
 | `.kiro/steering/` | 项目规范：`product.md` / `tech.md` / `structure.md` / `documentation.md` |
-| `.kiro/specs/` | Spec 三件套：`v0.1-daily-advice`（已交付）、`v0.2-review-backtest`（已交付）、`v0.3-multiplatform`（规划 0/6）、`v0.4-post-close-brief`（已交付 19/19）、`v0.5-onboarding-ux`（已交付 19/19）、`v0.6-ux-comprehension`（已交付 17/17）、`v0.6-import-mapping`（已交付 14/14）、`v0.7-ledger-capture`（已交付 12/12）、`v0.7-brand-identity`（已交付 8/8）、`v0.8-trade-autosync`（已交付 13/13）、`v0.9-portfolio-cockpit`（已交付 14/14）、`v0.9.1-health-deepening`（已交付 10/10）、`v1.0-ux-craft`（进行中 11/33，Wave 1–2 已完成） |
+| `.kiro/specs/` | Spec 三件套：`v0.1-daily-advice`（已交付）、`v0.2-review-backtest`（已交付）、`v0.3-multiplatform`（规划 0/6）、`v0.4-post-close-brief`（已交付 19/19）、`v0.5-onboarding-ux`（已交付 19/19）、`v0.6-ux-comprehension`（已交付 17/17）、`v0.6-import-mapping`（已交付 14/14）、`v0.7-ledger-capture`（已交付 12/12）、`v0.7-brand-identity`（已交付 8/8）、`v0.8-trade-autosync`（已交付 13/13）、`v0.9-portfolio-cockpit`（已交付 14/14）、`v0.9.1-health-deepening`（已交付 10/10）、`v1.0-ux-craft`（进行中 18/33，Wave 1–3 已完成） |
 | `CHANGELOG.md` | 按版本记录变更（M0 → 当前） |
 | `CONTRIBUTING.md` | 开发流程、提交规范、验收门槛、文档同步清单 |
 | `AGENTS.md` | 面向 AI 助手的项目摘要（进度与构建约束） |
