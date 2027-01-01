@@ -434,3 +434,19 @@
 - 当前决定：默认按建议执行。
 - 状态：默认采用（待评估）
 - 影响范围与修改点：新增 `packages/data/lib/src/calc/grid_history.dart`；`packages/data/lib/src/calc/suggestion_service.dart`（`adoptedAsOf`、`_refreshAdjustFlags`）；`packages/data/lib/src/calc/calc_pipeline.dart`（改调共享 `loadGridHistory / gridAsOf`，逻辑等价）；`packages/data/lib/data.dart`（导出）；`app/lib/src/pages/dashboard_page.dart`（`_DashData.baseline / baselineItems`、提示文案、详情弹窗「对比基准」与 `_gridDiffText`）；测试 `packages/data/test/adopt_decision_test.dart`、`app/test/decision_detail_page_test.dart`。
+
+## DEC-027 复盘看板的「账户」= 投资人 × 券商（去标的代码）；账户筛选按 持有人 + 渠道 跨该账户全部标的；标的 / 账户下拉都有「全部」项
+
+- 日期：2027-01-01
+- 阶段：产品 / 体验（v1.0.4 人工试用反馈）
+- 来源：用户「目前的账户我觉得是不对的，以复盘为例，账户是 投资人*券商*标的代码，我觉得没必要，主要是要去掉标的代码，否则就不叫账户了，难道不是一个操作人在一个券商处开的就是一个账户吗？」「下拉框还应该有选择『全部账户』的能力吧，否则我选择了一个账户来看就不能返回全部账户了」「标的 下拉框也是一样的，要能返回全部标的的能力啊」
+- 需要决定什么：账户在界面上的定义与筛选口径；账本 `dim_accounts` 按 (holder, channel, code) 分主体存是否要改表；选了单账户后如何回到全部；切换标的时已选账户是否重置；「计算过程」Tab 是否按账户过滤。
+- 为什么需要拍板：`dim_accounts` 是账本 L2/L3 的记账主体（一只标的在每个 (持有人, 渠道) 下各有一行），改表会牵动账本、重算与历史库迁移；界面上把「同一投资人在同一券商处」当成一个账户才符合直觉，且组合页「按账户」分布本来就是按 (holder, channel) 分组，两页需要一致。
+- 备选方案：
+  - A（采用）：不改表；复盘层把账户定义为 投资人 × 券商 —— `accountsOf` 改 `DISTINCT holder, channel`、标签去掉代码，账户值改为 JSON 账户 key（`reviewAccountKey / parseReviewAccountKey`，空/坏值 = 全部）；筛选走 `account_id IN (SELECT id FROM dim_accounts WHERE holder = ? AND channel = ?)`，覆盖持仓收益 / 售出与增量 / 投资效率（新增 account 参数）/ 两条趋势序列；计算过程宽表无账户维度，删掉 `accountId` 入参；两个下拉显式加「全部标的 / 全部账户」首项；账户列表不随标的联动（切换标的保留已选账户）。
+  - B. 改 `dim_accounts` 去掉 code 列、账本改为按 (holder, channel) 记账：牵动 L2/L3、重算、旧库迁移，且账本需要按品种分别滚成本与持仓，改表得不偿失。
+  - C. 不改数据层，只在界面上把三列拼出的标签裁掉代码显示：筛选仍按单行 `account_id`，选一个账户只看得到一只标的，与「一个账户下所有标的」语义不符。
+- 我的建议（默认执行）：A。
+- 当前决定：默认按建议执行。
+- 状态：默认采用（待评估）
+- 影响范围与修改点：`packages/data/lib/src/review/review_queries.dart`（`ReviewAccount` / `reviewAccountLabel` / `reviewAccountKey` / `parseReviewAccountKey` / `_addAccountFilter`、`accountsOf([code])`、`positionReview / sellIncrementReview / efficiencyReview / processRows / positionSeries / sellSeries` 参数与过滤）；`app/lib/src/pages/review_page.dart`（`_account` + `_kAll`、两个下拉显式「全部」项与 `Key('review-code-filter')` / `Key('review-account-filter')`、`_reload` 账户回落、导出范围标签）；测试 `packages/data/test/review_queries_test.dart`、`app/test/review_page_test.dart`；文档 `docs/07` §26.9、`docs/ux-review-v1.0.md` §14、`CHANGELOG.md`、`AGENTS.md`。

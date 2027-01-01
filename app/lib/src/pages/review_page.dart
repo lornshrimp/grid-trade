@@ -68,10 +68,14 @@ class _ReviewPageState extends State<ReviewPage> {
     _ReviewRange(0, '全部'),
   ];
 
+  /// 下拉框里「全部标的 / 全部账户」这一项的值（其余选项的值都是非空字符串）。
+  static const String _kAll = '';
+
   List<ReviewOption> _instruments = const [];
   List<ReviewOption> _accounts = const [];
   String? _code;
-  String? _accountId;
+  /// 选中的账户（投资人 × 券商，值为 `ReviewQueries` 的账户 key）；null = 全部账户。
+  String? _account;
   int _rangeDays = 250;
   int _tabIndex = 0;
   int _requestSeq = 0;
@@ -172,7 +176,8 @@ class _ReviewPageState extends State<ReviewPage> {
   Future<void> _bootstrap({bool keepSelection = false}) async {
     try {
       final list = await c.review.reviewInstruments();
-      final acc = await c.review.accountsOf(_code);
+      // 账户列表不再随标的联动：账户 = 投资人 × 券商，切换标的时已选账户依然有效
+      final acc = await c.review.accountsOf();
       if (!mounted) return;
       setState(() {
         _instruments = list;
@@ -180,8 +185,8 @@ class _ReviewPageState extends State<ReviewPage> {
         if (!keepSelection || (_code != null && !list.any((e) => e.value == _code))) {
           _code = null;
         }
-        if (_accountId != null && !acc.any((e) => e.value == _accountId)) {
-          _accountId = null;
+        if (_account != null && !acc.any((e) => e.value == _account)) {
+          _account = null;
         }
       });
       await _reload();
@@ -212,21 +217,24 @@ class _ReviewPageState extends State<ReviewPage> {
           ? null
           : markets.map((e) => e.date).reduce((a, b) => a.compareTo(b) >= 0 ? a : b);
       final start = _startDate(latestDate);
-      final acc = await c.review.accountsOf(_code);
+      final acc = await c.review.accountsOf();
+      // 已选账户若不在列表里（例如账户名改过）就退回「全部账户」，避免下拉框断言失败
+      final account = (_account != null && acc.any((e) => e.value == _account)) ? _account : null;
       final hasCode = _code != null && _code!.isNotEmpty;
       final results = await Future.wait<Object>([
-        c.review.positionReview(code: _code, accountId: _accountId, startDate: start, endDate: latestDate),
-        c.review.sellIncrementReview(code: _code, accountId: _accountId, startDate: start, endDate: latestDate),
-        c.review.efficiencyReview(code: _code, endDate: latestDate),
-        c.review.processRows(code: _code, accountId: _accountId, startDate: start, endDate: latestDate, limit: 500),
-        c.review.positionSeries(code: _code, accountId: _accountId, startDate: start, endDate: latestDate),
-        c.review.sellSeries(code: _code, accountId: _accountId, startDate: start, endDate: latestDate),
+        c.review.positionReview(code: _code, account: account, startDate: start, endDate: latestDate),
+        c.review.sellIncrementReview(code: _code, account: account, startDate: start, endDate: latestDate),
+        c.review.efficiencyReview(code: _code, account: account, endDate: latestDate),
+        c.review.processRows(code: _code, startDate: start, endDate: latestDate, limit: 500),
+        c.review.positionSeries(code: _code, account: account, startDate: start, endDate: latestDate),
+        c.review.sellSeries(code: _code, account: account, startDate: start, endDate: latestDate),
         if (hasCode) c.review.marketSeriesFull(_code!, limit: _rangeDays <= 0 ? 1000 : _rangeDays, endDate: latestDate),
         if (hasCode) c.review.tradeMarks(_code!, startDate: start, endDate: latestDate),
       ]);
       if (!mounted || seq != _requestSeq) return;
       setState(() {
         _accounts = acc;
+        _account = account;
         _markets = markets;
         _positions = results[0] as List<PositionReviewRow>;
         _sells = results[1] as List<SellIncrementRow>;
@@ -267,7 +275,7 @@ class _ReviewPageState extends State<ReviewPage> {
     }
     var account = '全部账户';
     for (final o in _accounts) {
-      if (o.value == _accountId) {
+      if (o.value == _account) {
         account = o.label;
         break;
       }
@@ -391,16 +399,17 @@ class _ReviewPageState extends State<ReviewPage> {
                     decoration: const InputDecoration(labelText: '标的', border: OutlineInputBorder(), isDense: true, contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 6)),
                     child: DropdownButtonHideUnderline(
                       child: DropdownButton<String>(
-                        value: _code,
+                        key: const Key('review-code-filter'),
+                        value: _code ?? _kAll,
                         isExpanded: true,
                         isDense: true,
-                        hint: const Text('全部标的'),
-                        items: [for (final o in _instruments) DropdownMenuItem<String>(value: o.value, child: Text(o.label, overflow: TextOverflow.ellipsis))],
+                        items: [
+                          // 显式的「全部标的」项：选过某只标的后还能选回全部
+                          const DropdownMenuItem<String>(value: _kAll, child: Text('全部标的')),
+                          for (final o in _instruments) DropdownMenuItem<String>(value: o.value, child: Text(o.label, overflow: TextOverflow.ellipsis)),
+                        ],
                         onChanged: (v) {
-                          setState(() {
-                            _code = v;
-                            _accountId = null;
-                          });
+                          setState(() => _code = (v == null || v == _kAll) ? null : v);
                           _bootstrap(keepSelection: true);
                         },
                       ),
@@ -413,13 +422,17 @@ class _ReviewPageState extends State<ReviewPage> {
                     decoration: const InputDecoration(labelText: '账户', border: OutlineInputBorder(), isDense: true, contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 6)),
                     child: DropdownButtonHideUnderline(
                       child: DropdownButton<String>(
-                        value: _accountId,
+                        key: const Key('review-account-filter'),
+                        value: _account ?? _kAll,
                         isExpanded: true,
                         isDense: true,
-                        hint: const Text('全部账户'),
-                        items: [for (final o in _accounts) DropdownMenuItem<String>(value: o.value, child: Text(o.label, overflow: TextOverflow.ellipsis))],
+                        items: [
+                          // 账户 = 投资人 × 券商（不含标的代码）；显式「全部账户」项用于返回全部
+                          const DropdownMenuItem<String>(value: _kAll, child: Text('全部账户')),
+                          for (final o in _accounts) DropdownMenuItem<String>(value: o.value, child: Text(o.label, overflow: TextOverflow.ellipsis)),
+                        ],
                         onChanged: (v) {
-                          setState(() => _accountId = v);
+                          setState(() => _account = (v == null || v == _kAll) ? null : v);
                           _reload();
                         },
                       ),

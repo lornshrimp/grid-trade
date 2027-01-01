@@ -13,6 +13,38 @@ class ReviewOption {
   final String label;
 }
 
+/// 复盘看板里的「账户」= 投资人 × 券商（不含标的代码）。
+///
+/// 账本内部（`dim_accounts`）按「持有人 × 渠道 × 品种」分主体存（每只标的各滚一本账），
+/// 但界面上「一个投资人在一个券商处开的账户」就是一个账户：选项去掉品种代码，
+/// 选中后按 持有人 + 渠道 过滤（该账户下的所有标的），与组合页「按账户」分布的口径一致。
+class ReviewAccount {
+  const ReviewAccount(this.holder, this.channel);
+  final String holder;
+  final String channel;
+
+  String get label => reviewAccountLabel(holder, channel);
+  String get key => reviewAccountKey(holder, channel);
+}
+
+String reviewAccountLabel(String holder, String channel) {
+  final s = [holder, channel].where((e) => e.isNotEmpty).join(' · ');
+  return s.isEmpty ? '未命名账户' : s;
+}
+
+/// 账户筛选值：JSON 编码的 `[holder, channel]`（原始字符串含任何分隔符都不会冲突）。
+String reviewAccountKey(String holder, String channel) => jsonEncode([holder, channel]);
+
+/// 解析 [reviewAccountKey]；空值或坏值返回 null（= 全部账户）。
+({String holder, String channel})? parseReviewAccountKey(String? key) {
+  if (key == null || key.isEmpty) return null;
+  try {
+    final v = jsonDecode(key);
+    if (v is List && v.length == 2) return (holder: '${v[0]}', channel: '${v[1]}');
+  } catch (_) {}
+  return null;
+}
+
 class PositionReviewRow {
   const PositionReviewRow({
     required this.code,
@@ -174,27 +206,38 @@ class ReviewQueries {
     return [for (final r in rows) ReviewOption(r.read<String>('code'), '${r.read<String>('code')} ${r.read<String>('name')}')];
   }
 
-  Future<List<ReviewOption>> accountsOf(String? code) async {
+  /// 账户选项（投资人 × 券商，不含标的代码）。[code] 给了就只列持有过该标的的账户；
+  /// 不给（复盘页默认）列全部账户，切换标的时已选账户依然有效。
+  Future<List<ReviewOption>> accountsOf([String? code]) async {
     final hasCode = code != null && code.isNotEmpty;
     final rows = await db.customSelect(
-      '''SELECT a.id AS id, a.holder AS holder, a.channel AS channel, a.code AS code
+      '''SELECT DISTINCT a.holder AS holder, a.channel AS channel
          FROM dim_accounts a
          ${hasCode ? 'WHERE a.code = ?' : ''}
-         ORDER BY a.id''',
+         ORDER BY a.holder, a.channel''',
       variables: hasCode ? [Variable<String>(code)] : const [],
     ).get();
     return [
       for (final r in rows)
         ReviewOption(
-          r.read<int>('id').toString(),
-          '${r.read<String>('holder')} · ${r.read<String>('channel')} · ${r.read<String>('code')}',
+          reviewAccountKey(r.read<String>('holder'), r.read<String>('channel')),
+          reviewAccountLabel(r.read<String>('holder'), r.read<String>('channel')),
         ),
     ];
   }
 
+  /// 账户筛选：命中的是「同持有人 + 同渠道」在 `dim_accounts` 里的全部行（该账户下所有标的）。
+  void _addAccountFilter(List<String> where, List<Variable> vars, String? account) {
+    final acc = parseReviewAccountKey(account);
+    if (acc == null) return;
+    where.add('p.account_id IN (SELECT id FROM dim_accounts WHERE holder = ? AND channel = ?)');
+    vars.add(Variable<String>(acc.holder));
+    vars.add(Variable<String>(acc.channel));
+  }
+
   Future<List<PositionReviewRow>> positionReview({
     String? code,
-    String? accountId,
+    String? account,
     String? startDate,
     String? endDate,
   }) async {
@@ -204,10 +247,7 @@ class ReviewQueries {
       where.add('a.code = ?');
       vars.add(Variable<String>(code));
     }
-    if (accountId != null && accountId.isNotEmpty) {
-      where.add('p.account_id = ?');
-      vars.add(Variable<int>(int.parse(accountId)));
-    }
+    _addAccountFilter(where, vars, account);
     if (endDate != null && endDate.isNotEmpty) {
       where.add('p.date <= ?');
       vars.add(Variable<String>(endDate));
@@ -233,7 +273,7 @@ class ReviewQueries {
         PositionReviewRow(
           code: r.read<String>('code'),
           name: r.read<String>('name'),
-          account: '${r.read<String>('holder')} · ${r.read<String>('channel')}',
+          account: reviewAccountLabel(r.read<String>('holder'), r.read<String>('channel')),
           date: r.read<String>('date'),
           holdingQty: r.read<double?>('holding_qty') ?? 0,
           openAvgCost: r.read<double?>('open_avg_cost') ?? 0,
@@ -331,7 +371,7 @@ class ReviewQueries {
 
   Future<List<SellIncrementRow>> sellIncrementReview({
     String? code,
-    String? accountId,
+    String? account,
     String? startDate,
     String? endDate,
   }) async {
@@ -341,10 +381,7 @@ class ReviewQueries {
       where.add('a.code = ?');
       vars.add(Variable<String>(code));
     }
-    if (accountId != null && accountId.isNotEmpty) {
-      where.add('p.account_id = ?');
-      vars.add(Variable<int>(int.parse(accountId)));
-    }
+    _addAccountFilter(where, vars, account);
     if (startDate != null && startDate.isNotEmpty) {
       where.add('p.date >= ?');
       vars.add(Variable<String>(startDate));
@@ -401,13 +438,14 @@ class ReviewQueries {
     }
   }
 
-  Future<List<EfficiencyRow>> efficiencyReview({String? code, String? endDate}) async {
+  Future<List<EfficiencyRow>> efficiencyReview({String? code, String? account, String? endDate}) async {
     final where = <String>[];
     final vars = <Variable>[];
     if (code != null && code.isNotEmpty) {
       where.add('a.code = ?');
       vars.add(Variable<String>(code));
     }
+    _addAccountFilter(where, vars, account);
     if (endDate != null && endDate.isNotEmpty) {
       where.add('p.date <= ?');
       vars.add(Variable<String>(endDate));
@@ -448,9 +486,9 @@ class ReviewQueries {
     return out;
   }
 
+  /// 计算过程宽表（按品种的逐日中间值，没有账户维度）。
   Future<List<ProcessRow>> processRows({
     String? code,
-    String? accountId,
     String? startDate,
     String? endDate,
     int limit = 500,
@@ -579,7 +617,7 @@ extension ReviewSeriesQueries on ReviewQueries {
   /// 持仓成本/市值/收益按日序列（用于持仓收益 Tab 曲线）。
   Future<List<PositionSeriesPoint>> positionSeries({
     String? code,
-    String? accountId,
+    String? account,
     String? startDate,
     String? endDate,
   }) async {
@@ -589,10 +627,7 @@ extension ReviewSeriesQueries on ReviewQueries {
       where.add('a.code = ?');
       vars.add(Variable<String>(code));
     }
-    if (accountId != null && accountId.isNotEmpty) {
-      where.add('p.account_id = ?');
-      vars.add(Variable<int>(int.parse(accountId)));
-    }
+    _addAccountFilter(where, vars, account);
     if (startDate != null && startDate.isNotEmpty) {
       where.add('p.date >= ?');
       vars.add(Variable<String>(startDate));
@@ -693,17 +728,14 @@ extension ReviewSeriesQueries on ReviewQueries {
   }
 
   /// 区间每日售出收益趋势。
-  Future<List<SeriesPoint>> sellSeries({String? code, String? accountId, String? startDate, String? endDate}) async {
+  Future<List<SeriesPoint>> sellSeries({String? code, String? account, String? startDate, String? endDate}) async {
     final where = <String>[];
     final vars = <Variable>[];
     if (code != null && code.isNotEmpty) {
       where.add('a.code = ?');
       vars.add(Variable<String>(code));
     }
-    if (accountId != null && accountId.isNotEmpty) {
-      where.add('p.account_id = ?');
-      vars.add(Variable<int>(int.parse(accountId)));
-    }
+    _addAccountFilter(where, vars, account);
     if (startDate != null && startDate.isNotEmpty) {
       where.add('p.date >= ?');
       vars.add(Variable<String>(startDate));

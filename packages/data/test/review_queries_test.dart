@@ -126,4 +126,75 @@ void main() {
     final onlyLast = await q.tradeMarks('510300', startDate: '2026-01-04');
     expect(onlyLast.single.side, 'sell');
   });
+
+  test('账户 = 投资人 × 券商（不含标的代码）：选项去重、跨标的过滤、key 往返', () async {
+    // 同一投资人同一券商持有两只标的 → 账本里两行 dim_accounts，界面上只算一个账户
+    await db.customStatement("INSERT INTO dim_accounts (id, holder, channel, code) VALUES (2, '爸爸', '证券', '510500'), (3, '妈妈', '证券', '510500')");
+    await db.customStatement("INSERT INTO fact_position_daily (account_id, date, holding_qty, open_avg_cost, invest_cost, balance, sell_cost, sell_profit, today_avg_price) VALUES (2, '2026-01-04', 200, 5.0, 1000, 1100, 0, 0, 5.5)");
+    await db.customStatement("INSERT INTO fact_position_daily (account_id, date, holding_qty, open_avg_cost, invest_cost, balance, sell_cost, sell_profit, today_avg_price) VALUES (3, '2026-01-04', 300, 5.0, 1500, 1650, 0, 0, 5.5)");
+
+    // 选项去重且不含标的代码
+    final all = await q.accountsOf();
+    expect(all.length, 2);
+    expect(all.map((e) => e.label).toSet(), {'爸爸 · 证券', '妈妈 · 证券'});
+    for (final o in all) {
+      expect(o.label.contains('510'), isFalse);
+      expect(o.label.contains('510300'), isFalse);
+      expect(o.label.contains('510500'), isFalse);
+    }
+    // 按标的列账户时同样不带代码
+    final byCode = await q.accountsOf('510500');
+    expect(byCode.map((e) => e.label).toSet(), {'爸爸 · 证券', '妈妈 · 证券'});
+
+    // key 往返与坏值
+    final dadKey = reviewAccountKey('爸爸', '证券');
+    final parsed = parseReviewAccountKey(dadKey);
+    expect(parsed?.holder, '爸爸');
+    expect(parsed?.channel, '证券');
+    expect(parseReviewAccountKey('') == null, isTrue);
+    expect(parseReviewAccountKey(null) == null, isTrue);
+    expect(parseReviewAccountKey('not-json') == null, isTrue);
+    expect(parseReviewAccountKey('[1]') == null, isTrue);
+
+    // 按 爸爸 · 证券 过滤：两只标的都在（跨品种）
+    final dadRows = await q.positionReview(code: null, account: dadKey, endDate: '2026-01-04');
+    expect(dadRows.map((e) => e.code).toSet(), {'510300', '510500'});
+    expect(dadRows.every((e) => e.account == '爸爸 · 证券'), isTrue);
+    expect(dadRows.firstWhere((e) => e.code == '510500').balance, 1100);
+
+    // 按 妈妈 · 证券 过滤：只有 510500
+    final momKey = reviewAccountKey('妈妈', '证券');
+    final momRows = await q.positionReview(code: null, account: momKey, endDate: '2026-01-04');
+    expect(momRows.single.code, '510500');
+    expect(momRows.single.balance, 1650);
+    // 妈妈没有 510300 → 选 510300 + 妈妈 时为空
+    final none = await q.positionReview(code: '510300', account: momKey, endDate: '2026-01-04');
+    expect(none, isEmpty);
+    // 不过滤时两只都在
+    final everyone = await q.positionReview(code: null, endDate: '2026-01-04');
+    expect(everyone.map((e) => e.code).toSet(), {'510300', '510500'});
+
+    // 效率 Tab 也跟随账户过滤：妈妈只有 510500 的账本行（fact_decision_daily 无 510500 → 年化为 0）
+    final effMom = await q.efficiencyReview(account: momKey, endDate: '2026-01-04');
+    expect(effMom.map((e) => e.code).toSet(), {'510500'});
+    final effDad = await q.efficiencyReview(account: dadKey, endDate: '2026-01-04');
+    expect(effDad.map((e) => e.code).toSet(), {'510300', '510500'});
+
+    // 售出收益也按持有人 + 渠道过滤：妈妈名下没有 510300 的售出
+    final momSells = await q.sellIncrementReview(code: null, account: momKey, startDate: '2026-01-03', endDate: '2026-01-04');
+    expect(momSells.where((e) => e.code == '510300'), isEmpty);
+
+    // 持仓/售出趋势按日聚合，用金额校验过滤：妈妈 1,650；爸爸 3,600 + 1,100 = 4,700；不过滤 6,350
+    final momPosSeries = await q.positionSeries(code: null, account: momKey, startDate: '2026-01-04', endDate: '2026-01-04');
+    expect(momPosSeries.single.balance, 1650);
+    final dadPosSeries = await q.positionSeries(code: null, account: dadKey, startDate: '2026-01-04', endDate: '2026-01-04');
+    expect(dadPosSeries.single.balance, 4700);
+    final allPosSeries = await q.positionSeries(code: null, startDate: '2026-01-04', endDate: '2026-01-04');
+    expect(allPosSeries.single.balance, 6350);
+    final momSellSeries = await q.sellSeries(code: null, account: momKey, startDate: '2026-01-03', endDate: '2026-01-04');
+    // 妈妈名下没有售出：即使有账本行，售出收益也全为 0
+    expect(momSellSeries.every((e) => (e.value ?? 0) == 0), isTrue);
+    final dadSellSeries = await q.sellSeries(code: null, account: dadKey, startDate: '2026-01-03', endDate: '2026-01-04');
+    expect(dadSellSeries.fold<double>(0, (s, e) => s + (e.value ?? 0)), 210);
+  });
 }

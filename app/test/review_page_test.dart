@@ -34,6 +34,54 @@ void main() {
     expect(find.textContaining('选择单个标的可查看价格主图'), findsOneWidget);
   });
 
+  testWidgets('复盘看板：账户不含标的代码；选了单账户 / 单标的后都能切回全部', (tester) async {
+    final db = AppDatabase.memory();
+    addTearDown(db.close);
+    await db.customStatement("INSERT INTO dim_instruments (code, name, invest_type, invest_way, is_active, is_invested) VALUES ('510300', '沪深300ETF', '基金', '场内', 1, 1), ('510500', '中证500ETF', '基金', '场内', 1, 1)");
+    // 同一投资人同一券商持有两只标的（账本两行）；另一个投资人也在同一券商
+    await db.customStatement("INSERT INTO dim_accounts (id, holder, channel, code) VALUES (1, '爸爸', '证券', '510300'), (2, '爸爸', '证券', '510500'), (3, '妈妈', '证券', '510500')");
+    await db.customStatement("INSERT INTO fact_position_daily (account_id, date, holding_qty, open_avg_cost, invest_cost, balance, sell_cost, sell_profit, today_avg_price) VALUES (1, '2026-01-04', 1000, 3.8, 3800, 3600, 0, 0, 3.6), (2, '2026-01-04', 200, 5.0, 1000, 1100, 0, 0, 5.5), (3, '2026-01-04', 300, 5.0, 1500, 1650, 0, 0, 5.5)");
+    tester.view.physicalSize = const Size(1600, 1000);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final c = AppController(db);
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: ReviewPage(controller: c))));
+    await tester.pumpAndSettle();
+
+    // 账户选项 = 投资人 × 券商，去重且不含标的代码
+    final accountDd = find.byKey(const Key('review-account-filter'));
+    expect(accountDd, findsOneWidget);
+    await tester.tap(accountDd);
+    await tester.pumpAndSettle();
+    expect(find.text('爸爸 · 证券'), findsWidgets);
+    expect(find.text('妈妈 · 证券'), findsWidgets);
+    expect(find.textContaining('· 510'), findsNothing);
+    await tester.tap(find.text('爸爸 · 证券').last);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('全部标的 · 爸爸 · 证券'), findsOneWidget);
+
+    // 选了单账户后能切回「全部账户」
+    await tester.tap(accountDd);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('全部账户').last);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('全部标的 · 全部账户'), findsOneWidget);
+
+    // 标的：选单只后能切回「全部标的」
+    final codeDd = find.byKey(const Key('review-code-filter'));
+    await tester.tap(codeDd);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('510300 沪深300ETF').last);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('510300 沪深300ETF · 全部账户'), findsOneWidget);
+    await tester.tap(codeDd);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('全部标的').last);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('全部标的 · 全部账户'), findsOneWidget);
+  });
+
   test('计算过程列名已中文化，且覆盖 processColumns 全部字段', () {
     // 表头与导出共用同一套标签，避免再出现 close / macdPct / pos2y 这类内部字段名
     expect(processColumnLabel('close'), '收盘价(前复权)');
