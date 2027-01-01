@@ -11,6 +11,7 @@ import '../app_controller.dart';
 import '../decision_summary.dart';
 import '../format.dart';
 import '../nav.dart';
+import '../shortcuts.dart';
 import '../trade_colors.dart';
 import '../widgets/add_tracked_dialog.dart';
 import '../widgets/freshness_bar.dart';
@@ -19,14 +20,25 @@ import '../widgets/info_tip.dart';
 import '../widgets/manual_trade_dialog.dart';
 import '../widgets/portfolio_snapshot_bar.dart';
 import '../widgets/top_toast.dart';
+import '../ui_error.dart';
 import 'help_page.dart';
 
 class DashboardPage extends StatefulWidget {
-  const DashboardPage({super.key, required this.controller, this.onOpenPage});
+  const DashboardPage({
+    super.key,
+    required this.controller,
+    this.onOpenPage,
+    this.embedded = false,
+  });
   final AppController controller;
 
-  /// 跳转到其他页面（0 决策台 / 1 盘后简报 / 2 复盘看板 / 3 数据管理 / 4 建议版本 / 5 参数 / 6 回测）
+  /// 跳转到其他页面（`NavPage` 里的页号）。
   final ValueChanged<int>? onOpenPage;
+
+  /// v1.0 Wave 5：作为「决策」页的「明细」Tab 内嵌时不再自建 `Scaffold`/`AppBar`，
+  /// 本页自己的动作（添加标的 / 导出 / 更多）改为在正文上方的一行小工具条里；
+  /// 顶部快照条也交给 `DecisionPage` 统一画。
+  final bool embedded;
 
   @override
   State<DashboardPage> createState() => _DashboardPageState();
@@ -61,6 +73,9 @@ class _DashboardPageState extends State<DashboardPage> {
   String _query = '';
   Future<_DashData>? _future;
 
+  /// Ctrl+F 聚焦用（登记到 SearchFocusRegistry，页号按「决策」页算）。
+  final FocusNode _searchFocus = FocusNode();
+
   /// 所选日的收盘价（代码 → 价格），用于明细里的参考委托价；缺失时显示「—」，不猜。
   Map<String, double> _closes = const {};
 
@@ -68,11 +83,14 @@ class _DashboardPageState extends State<DashboardPage> {
   void initState() {
     super.initState();
     widget.controller.addListener(_onController);
+    SearchFocusRegistry.register(NavPage.decision, _searchFocus);
     _reload();
   }
 
   @override
   void dispose() {
+    SearchFocusRegistry.unregister(NavPage.decision, _searchFocus);
+    _searchFocus.dispose();
     widget.controller.removeListener(_onController);
     super.dispose();
   }
@@ -259,10 +277,7 @@ class _DashboardPageState extends State<DashboardPage> {
             );
     }
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('决策台'),
-        actions: [
+    final actions = <Widget>[
           ListenableBuilder(
             listenable: widget.controller,
             builder: (context, _) => action(
@@ -275,10 +290,13 @@ class _DashboardPageState extends State<DashboardPage> {
           ListenableBuilder(
             listenable: widget.controller,
             builder: (context, _) => action(
-              icon: Icons.article_outlined,
-              label: '盘后简报',
-              tip: '一页看今日动作清单（买入/卖出/建底仓 + 资金缺口）',
-              onPressed: widget.onOpenPage == null ? null : () => widget.onOpenPage!(NavPage.brief),
+              icon: Icons.today_outlined,
+              label: '今天做什么',
+              tip: '切到「今天做什么」看今日动作清单（买入/卖出/建底仓 + 资金缺口）',
+              onPressed: () {
+                kDecisionTabRequest.value = DecisionTab.today;
+                widget.onOpenPage?.call(NavPage.decision);
+              },
             ),
           ),
           ListenableBuilder(
@@ -303,10 +321,12 @@ class _DashboardPageState extends State<DashboardPage> {
                     case 'index':
                       _openIndexLink();
                     case 'help':
-                      if (widget.onOpenPage != null) {
-                        kHelpFocus.value = 'decision';
-                        widget.onOpenPage!(NavPage.help);
-                      }
+                      kHelpFocus.value = 'decision';
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => HelpPage(dbPath: widget.controller.dbPath),
+                        ),
+                      );
                   }
                 },
                 itemBuilder: (_) => const [
@@ -316,15 +336,17 @@ class _DashboardPageState extends State<DashboardPage> {
               );
             },
           ),
-        ],
-      ),
-      body: Column(
+        ];
+
+    final content = Column(
         children: [
           // 先说自己有什么：这一行每隔一会儿就看一眼，比翻决策更常用。
-          PortfolioSnapshotBar(
-            controller: widget.controller,
-            onOpenPortfolio: widget.onOpenPage == null ? null : () => widget.onOpenPage!(NavPage.portfolio),
-          ),
+          if (!widget.embedded)
+            PortfolioSnapshotBar(
+              controller: widget.controller,
+              onOpenPortfolio:
+                  widget.onOpenPage == null ? null : () => widget.onOpenPage!(NavPage.portfolio),
+            ),
           // v1.0：数据新鲜度（流水 / 行情 / 决策）+ 紧凑同步入口；同步入口已从「更多」菜单移到这里。
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
@@ -334,7 +356,9 @@ class _DashboardPageState extends State<DashboardPage> {
             child: FutureBuilder<_DashData>(
               future: _future,
               builder: (context, snap) {
-                if (snap.hasError) return Center(child: Text('加载失败：${fmtError(snap.error)}'));
+                if (snap.hasError) {
+                  return CenteredErrorPanel(error: snap.error, retry: _reload);
+                }
                 if (!snap.hasData) return const Center(child: CircularProgressIndicator());
                 final data = snap.data!;
                 final decCodes = {for (final d in data.decisions) d.code};
@@ -371,7 +395,27 @@ class _DashboardPageState extends State<DashboardPage> {
             ),
           ),
         ],
-      ),
+      );
+
+    if (widget.embedded) {
+      // 内嵌在「决策」页的「明细」Tab：AppBar 由 DecisionPage 提供，
+      // 本页动作放成正文右上角一行小工具条，位置与原来的 AppBar 动作一致（右对齐）。
+      return Column(
+        children: [
+          Align(
+            alignment: Alignment.centerRight,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
+              child: Wrap(spacing: 4, children: actions),
+            ),
+          ),
+          Expanded(child: content),
+        ],
+      );
+    }
+    return Scaffold(
+      appBar: AppBar(title: const Text('决策台'), actions: actions),
+      body: content,
     );
   }
 
@@ -643,6 +687,8 @@ class _DashboardPageState extends State<DashboardPage> {
               SizedBox(
                 width: 220,
                 child: TextField(
+                  key: const Key('decision-search'),
+                  focusNode: _searchFocus,
                   decoration: const InputDecoration(labelText: '搜索代码/名称', isDense: true, border: OutlineInputBorder(), prefixIcon: Icon(Icons.search, size: 18)),
                   onChanged: (v) => setState(() => _query = v),
                 ),

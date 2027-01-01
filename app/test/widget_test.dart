@@ -12,7 +12,7 @@ Future<void> _settle(WidgetTester tester) async {
 }
 
 void main() {
-  testWidgets('AppShell 宽屏渲染 9 个导航；组合首页空态；决策台空态与「添加标的」弹窗；数据管理主流程', (tester) async {
+  testWidgets('AppShell 宽屏渲染 6 个导航（v1.0 Wave 5 收敛）；组合首页空态；决策页两个 Tab；数据管理主流程', (tester) async {
     tester.view.physicalSize = const Size(1400, 900);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
@@ -22,8 +22,20 @@ void main() {
     await _settle(tester);
 
     expect(find.byType(NavigationRail), findsOneWidget);
-    for (final label in ['组合', '决策台', '盘后简报', '复盘看板', '数据管理', '建议版本', '参数', '回测']) {
-      expect(find.text(label), findsWidgets);
+    for (final label in ['组合', '决策', '复盘', '数据', '参数', '更多']) {
+      expect(
+        find.descendant(of: find.byType(NavigationRail), matching: find.text(label)),
+        findsOneWidget,
+        reason: '一级导航 $label 应唯一出现在侧栏里',
+      );
+    }
+    // 旧的低频入口已收进「更多」页，侧栏不再直接出现
+    for (final gone in ['建议版本', '回测', '帮助', '盘后简报', '决策台']) {
+      expect(
+        find.descendant(of: find.byType(NavigationRail), matching: find.text(gone)),
+        findsNothing,
+        reason: '$gone 不应再作为一级导航出现',
+      );
     }
     expect(find.text('追踪标的'), findsNothing, reason: '不再有独立的追踪标的导航页');
 
@@ -34,8 +46,12 @@ void main() {
     await _settle(tester);
     expect(find.text('① 导入交易记录（可选：有交易记录时可贴合真实仓位）'), findsOneWidget);
 
-    // 切到决策台：空态三条上手路径（添加标的 / 导入 / 一键体验）
-    await tester.tap(find.text('决策台').first);
+    // 决策页：默认「今天做什么」Tab；切到「明细」才有决策表与「添加标的」
+    await tester.tap(find.descendant(of: find.byType(NavigationRail), matching: find.text('决策')));
+    await _settle(tester);
+    expect(find.text('今天做什么'), findsOneWidget);
+    expect(find.text('明细'), findsOneWidget);
+    await tester.tap(find.text('明细'));
     await _settle(tester);
     expect(find.text('还没有决策数据'), findsOneWidget);
     expect(find.textContaining('只需导入交易流水'), findsNothing);
@@ -49,7 +65,7 @@ void main() {
     expect(find.text('输入代码 / 名称 / 拼音，如 600519、茅台、gzmt'), findsNothing);
 
     // 数据管理：导入降级为可选（文件选择 / 模板 / 一键体验），旧迁移折叠
-    await tester.tap(find.text('数据管理').first);
+    await tester.tap(find.descendant(of: find.byType(NavigationRail), matching: find.text('数据')));
     await _settle(tester);
     expect(find.text('① 导入交易记录（可选：有交易记录时可贴合真实仓位）'), findsOneWidget);
     expect(find.text('选择 Excel 文件…'), findsOneWidget);
@@ -64,7 +80,7 @@ void main() {
     expect(find.text('执行旧版历史数据迁移'), findsNothing, reason: '旧迁移默认折叠，不作为前置步骤');
 
     // 参数页（v0.6：默认简单模式，5 项白名单 + 简单/高级切换）
-    await tester.tap(find.text('参数').first);
+    await tester.tap(find.descendant(of: find.byType(NavigationRail), matching: find.text('参数')));
     await _settle(tester);
     expect(find.text('保存'), findsOneWidget);
     expect(find.text('简单'), findsOneWidget);
@@ -149,8 +165,10 @@ void main() {
     final controller = AppController(db);
     await tester.pumpWidget(GridTradeApp(controller: controller));
     await _settle(tester);
-    // 默认首页是组合，指数关联在决策台的「更多」里
-    await tester.tap(find.text('决策台').first);
+    // 默认首页是组合，指数关联在决策页「明细」Tab 的「更多」里
+    await tester.tap(find.descendant(of: find.byType(NavigationRail), matching: find.text('决策')));
+    await _settle(tester);
+    await tester.tap(find.text('明细'));
     await _settle(tester);
 
     // 指数关联已从首屏 AppBar 收进「更多」菜单（新手不知道点哪个）

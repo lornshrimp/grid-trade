@@ -9,6 +9,7 @@ import '../trade_colors.dart';
 import '../ui_settings.dart';
 import '../widgets/line_chart.dart';
 import '../widgets/top_toast.dart';
+import '../ui_error.dart';
 
 /// 「计算过程」列的中文显示名（界面表头与导出共用）；未登记的列回退为原始字段名。
 const Map<String, String> kProcessColumnLabels = {
@@ -76,7 +77,8 @@ class _ReviewPageState extends State<ReviewPage> {
   int _requestSeq = 0;
   int _lastRevision = -1;
   bool _loading = false;
-  String? _error;
+  /// 原始异常（交给 `ErrorPanel` 翻译成人话，不再直出 `e.toString()`）。
+  Object? _error;
   bool _exporting = false;
 
   /// 复盘页一次性引导（关掉后在 app_meta 记一笔，不再重复出现）。
@@ -185,7 +187,7 @@ class _ReviewPageState extends State<ReviewPage> {
       await _reload();
     } catch (e) {
       if (!mounted) return;
-      setState(() => _error = fmtError(e));
+      setState(() => _error = e);
     }
   }
 
@@ -240,7 +242,7 @@ class _ReviewPageState extends State<ReviewPage> {
       if (!mounted || seq != _requestSeq) return;
       setState(() {
         _loading = false;
-        _error = fmtError(e);
+        _error = e;
       });
     }
   }
@@ -502,7 +504,7 @@ class _ReviewPageState extends State<ReviewPage> {
           if (_error != null)
             Padding(
               padding: const EdgeInsets.all(16),
-              child: Text('加载失败：$_error', style: TextStyle(color: cs.error)),
+              child: ErrorPanel(error: _error),
             ),
           Expanded(
             child: TabBarView(

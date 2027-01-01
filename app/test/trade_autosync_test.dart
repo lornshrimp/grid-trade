@@ -133,8 +133,13 @@ void main() {
     // 区块与按钮可见
     expect(find.textContaining('同步交易流水（监视'), findsOneWidget);
     expect(find.textContaining('尚未检查'), findsOneWidget);
-    expect(find.text('保存设置'), findsOneWidget);
     expect(find.byKey(const Key('sync-main')), findsOneWidget, reason: 'v1.0：统一为 SyncMenuButton（主按钮 = 同步行情并计算）');
+
+    // v1.0 Wave 5（需求 8.1）：路径设置默认折叠，先展开再填。
+    expect(find.text('保存设置'), findsNothing, reason: '默认首屏只留一行状态 + 折叠入口');
+    await tester.tap(find.byKey(const Key('sync-setup-toggle')));
+    await tester.pumpAndSettle();
+    expect(find.text('保存设置'), findsOneWidget);
 
     await tester.enterText(_fieldByLabel('家庭资产数据.xlsx 路径（只读其中的交易流水工作表）'), r'D:\数据\家庭资产数据.xlsx');
     await tester.enterText(_fieldByLabel('交割单文件夹路径（只读其中的 .xls / .csv 文本交割单）'), r'D:\数据\交割单');

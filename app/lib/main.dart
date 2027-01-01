@@ -1,22 +1,21 @@
 import 'dart:io';
 
 import 'package:data/data.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
 
 import 'src/app_controller.dart';
 import 'src/app_info.dart';
 import 'src/nav.dart';
 import 'src/pages/about_page.dart';
-import 'src/pages/backtest_page.dart';
-import 'src/pages/brief_page.dart';
-import 'src/pages/dashboard_page.dart';
 import 'src/pages/data_page.dart';
-import 'src/pages/help_page.dart';
+import 'src/pages/decision_page.dart';
+import 'src/pages/more_page.dart';
 import 'src/pages/onboarding_page.dart';
 import 'src/pages/params_page.dart';
 import 'src/pages/portfolio_page.dart';
 import 'src/pages/review_page.dart';
-import 'src/pages/suggestions_page.dart';
+import 'src/shortcuts.dart';
 import 'src/ui_settings.dart';
 import 'src/widgets/status_bar.dart';
 
@@ -257,17 +256,17 @@ class _Destination {
 
 const _destinations = <_Destination>[
   _Destination('组合', Icons.pie_chart_outline),
-  _Destination('决策台', Icons.dashboard_outlined),
-  _Destination('盘后简报', Icons.article_outlined),
-  _Destination('复盘看板', Icons.show_chart),
-  _Destination('数据管理', Icons.storage_outlined),
-  _Destination('建议版本', Icons.history_outlined),
+  _Destination('决策', Icons.dashboard_outlined),
+  _Destination('复盘', Icons.show_chart),
+  _Destination('数据', Icons.storage_outlined),
   _Destination('参数', Icons.tune_outlined),
-  _Destination('回测', Icons.biotech_outlined),
-  _Destination('帮助', Icons.help_outline),
+  _Destination('更多', Icons.more_horiz),
 ];
 
 /// 响应式外壳：宽屏左侧导航栏，窄屏底部导航栏（三端复用同一套页面）。
+///
+/// v1.0 Wave 5：一级入口 9 → 6；`Ctrl+1..6` 切页、`F5` 同步、`Ctrl+F` 聚焦当前页搜索、
+/// `Esc` 关最上层弹窗/抽屉，全部在本层用 `CallbackShortcuts` 统一挂。
 class AppShell extends StatefulWidget {
   const AppShell({super.key, required this.controller, this.dbPath});
   final AppController controller;
@@ -280,6 +279,7 @@ class AppShell extends StatefulWidget {
 class _AppShellState extends State<AppShell> {
   int _index = NavPage.portfolio;
   late final List<Widget> _pages;
+  final FocusNode _shellFocus = FocusNode(debugLabel: 'app-shell');
 
   @override
   void initState() {
@@ -287,21 +287,53 @@ class _AppShellState extends State<AppShell> {
     final c = widget.controller;
     _pages = [
       PortfolioPage(controller: c, onOpenPage: _open),
-      DashboardPage(controller: c, onOpenPage: _open),
-      BriefPage(controller: c, onOpenPage: _open),
+      DecisionPage(controller: c, onOpenPage: _open),
       ReviewPage(controller: c, onOpenPage: _open),
-      DataPage(controller: c),
-      SuggestionsPage(controller: c),
+      DataPage(controller: c, onOpenPage: _open),
       ParamsPage(controller: c),
-      BacktestPage(controller: c),
-      HelpPage(dbPath: widget.dbPath),
+      MorePage(controller: c, dbPath: widget.dbPath),
     ];
+  }
+
+  @override
+  void dispose() {
+    _shellFocus.dispose();
+    super.dispose();
   }
 
   void _open(int i) => setState(() => _index = i);
 
+  /// F5：同步行情并计算。执行中直接忽略（不让快捷键排队叠任务）。
+  void _syncNow() {
+    if (widget.controller.busy) return;
+    widget.controller.syncAndCalc();
+  }
+
   @override
   Widget build(BuildContext context) {
+    return CallbackShortcuts(
+      bindings: <ShortcutActivator, VoidCallback>{
+        const SingleActivator(LogicalKeyboardKey.digit1, control: true): () => _open(NavPage.portfolio),
+        const SingleActivator(LogicalKeyboardKey.digit2, control: true): () => _open(NavPage.decision),
+        const SingleActivator(LogicalKeyboardKey.digit3, control: true): () => _open(NavPage.review),
+        const SingleActivator(LogicalKeyboardKey.digit4, control: true): () => _open(NavPage.data),
+        const SingleActivator(LogicalKeyboardKey.digit5, control: true): () => _open(NavPage.params),
+        const SingleActivator(LogicalKeyboardKey.digit6, control: true): () => _open(NavPage.more),
+        const SingleActivator(LogicalKeyboardKey.f5): _syncNow,
+        const SingleActivator(LogicalKeyboardKey.keyF, control: true): () =>
+            SearchFocusRegistry.focus(_index),
+        const SingleActivator(LogicalKeyboardKey.escape): () => Navigator.of(context).maybePop(),
+      },
+      // autofocus 让快捷键在没有焦点时也能生效；焦点可见性用默认 focusColor + 外框。
+      child: Focus(
+        focusNode: _shellFocus,
+        autofocus: true,
+        child: _buildShell(context),
+      ),
+    );
+  }
+
+  Widget _buildShell(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
         final wide = constraints.maxWidth >= 1000;
@@ -313,8 +345,8 @@ class _AppShellState extends State<AppShell> {
                 NavigationRail(
                   selectedIndex: _index,
                   onDestinationSelected: (i) => setState(() => _index = i),
-                  // 9 个入口：窗口不够高时只给选中项显示文字，避免标签被挤成两行/溢出。
-                  labelType: constraints.maxHeight >= 820
+                  // 6 个入口：窗口不够高时只给选中项显示文字，避免标签被挤成两行/溢出。
+                  labelType: constraints.maxHeight >= 720
                       ? NavigationRailLabelType.all
                       : NavigationRailLabelType.selected,
                   leading: const Padding(
@@ -374,7 +406,7 @@ class _AppShellState extends State<AppShell> {
           bottomNavigationBar: NavigationBar(
             selectedIndex: _index,
             onDestinationSelected: (i) => setState(() => _index = i),
-            // 9 个入口时窄屏只给选中项显示文字，避免标签被挤成两行。
+            // 6 个入口时窄屏仍只给选中项显示文字，保证 400 宽度下不挤成两行。
             labelBehavior: NavigationDestinationLabelBehavior.onlyShowSelected,
             destinations: [
               for (final d in _destinations) NavigationDestination(icon: Icon(d.icon), label: d.label),

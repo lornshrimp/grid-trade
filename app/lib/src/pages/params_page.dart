@@ -7,9 +7,9 @@ import 'package:core_models/core_models.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../app_controller.dart';
-import '../format.dart';
 import '../param_spec.dart';
 import '../widgets/info_tip.dart';
+import '../ui_error.dart';
 
 class ParamsPage extends StatefulWidget {
   const ParamsPage({super.key, required this.controller});
@@ -154,7 +154,9 @@ class _ParamsPageState extends State<ParamsPage> {
       body: FutureBuilder<void>(
         future: _init,
         builder: (context, snap) {
-          if (snap.hasError) return Center(child: Text('加载失败：${fmtError(snap.error)}'));
+          if (snap.hasError) {
+            return CenteredErrorPanel(error: snap.error, retry: _load);
+          }
           if (snap.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
           return ListenableBuilder(
             listenable: widget.controller,

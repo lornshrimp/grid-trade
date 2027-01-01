@@ -25,6 +25,7 @@ import '../widgets/line_chart.dart';
 import '../widgets/portfolio_headline.dart';
 import '../widgets/section_header.dart';
 import '../widgets/sync_menu_button.dart';
+import '../ui_error.dart';
 
 /// 盈亏区间预设（chip 作预设，与类型 / 是否绑指数 / 是否持有中可叠加）。
 enum _PnlPreset {
@@ -132,7 +133,8 @@ class _PortfolioPageState extends State<PortfolioPage> {
 
   PortfolioView? _view;
   List<AccountSlice> _accounts = const [];
-  String? _error;
+  /// 原始异常（交给 `ErrorPanel` 翻译成人话，不再直出 `e.toString()`）。
+  Object? _error;
   int _lastRevision = -1;
   bool _lastBusy = false;
   int _rangeDays = 250;
@@ -219,7 +221,7 @@ class _PortfolioPageState extends State<PortfolioPage> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = fmtError(e);
+        _error = e;
       });
     }
   }
@@ -292,7 +294,7 @@ class _PortfolioPageState extends State<PortfolioPage> {
       case PortfolioTarget.dataPage:
         _go(NavPage.data);
       case PortfolioTarget.decisionPage:
-        _go(NavPage.dashboard);
+        _openDecisionDetail();
     }
   }
 
@@ -359,19 +361,19 @@ class _PortfolioPageState extends State<PortfolioPage> {
 
   Widget _body(BuildContext context) {
     if (_error != null) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text('组合数据读取失败', style: Theme.of(context).textTheme.titleMedium),
-              const SizedBox(height: 8),
-              Text(_error!, textAlign: TextAlign.center),
-              const SizedBox(height: 12),
-              FilledButton(onPressed: _load, child: const Text('重试')),
-            ],
-          ),
+      return RefreshIndicator(
+        onRefresh: _load,
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(24),
+              child: ErrorPanel(
+                error: _error,
+                retry: _load,
+              ),
+            ),
+          ],
         ),
       );
     }
@@ -1404,8 +1406,14 @@ class _PortfolioPageState extends State<PortfolioPage> {
         c.openTradeList(code: h.code);
         _go(NavPage.data);
       },
-      onOpenDecision: () => _go(NavPage.dashboard),
+      onOpenDecision: _openDecisionDetail,
     );
+  }
+
+  /// 去「决策」页的「明细」Tab（v1.0 Wave 5：决策页与简报页已合成一页，跳转要指定 Tab）。
+  void _openDecisionDetail() {
+    kDecisionTabRequest.value = DecisionTab.detail;
+    _go(NavPage.decision);
   }
 
   /// 组合页「今日成交」→ 数据管理流水区并预置「今日 + 来源」过滤（v1.0 需求 7.3）。

@@ -37,7 +37,14 @@ class RecentJobsCard extends StatelessWidget {
                     const SizedBox(width: 6),
                     Text('最近动作', style: tt.titleSmall),
                     const SizedBox(width: 8),
-                    Text('最近 10 次同步 / 计算（点底部状态条可展开收据）', style: tt.bodySmall),
+                    // 窄窗（<520）下这行说明会顶出右边，交给 Expanded 折行。
+                    Expanded(
+                      child: Text(
+                        '最近 10 次同步 / 计算（点底部状态条可展开收据）',
+                        style: tt.bodySmall,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
                   ],
                 ),
                 const SizedBox(height: 8),
@@ -67,6 +74,39 @@ class RecentJobsCard extends StatelessWidget {
         ? cs.outline
         : (ok ? StatusColors.goodFg : StatusColors.warnFg);
     final added = r.tradesInserted > 0 ? ' · 新增流水 ${r.tradesInserted} 笔' : '';
+    final status = r.cancelled ? '已取消' : (ok ? '成功' : '失败');
+    // 窄窗（<520）一行放不下五个定宽格子：拆成两行 —— 时间 / 动作 / 结果，再用一行放耗时与摘要。
+    final narrow = MediaQuery.sizeOf(context).width < 520;
+    if (narrow) {
+      return Padding(
+        key: Key('recent-job-$i'),
+        padding: const EdgeInsets.symmetric(vertical: 3),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(icon, size: 16, color: color),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${_fmtTime(r.finishedAt)} · ${r.label} · $status · 用时 ${r.durationText}',
+                    style: tt.bodySmall?.copyWith(fontWeight: FontWeight.w600),
+                  ),
+                  Text(
+                    '${r.summary}$added',
+                    style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+    }
     return Padding(
       key: Key('recent-job-$i'),
       padding: const EdgeInsets.symmetric(vertical: 3),
@@ -83,7 +123,7 @@ class RecentJobsCard extends StatelessWidget {
           SizedBox(
             width: 76,
             child: Text(
-              r.cancelled ? '已取消' : (ok ? '成功' : '失败'),
+              status,
               style: tt.bodySmall?.copyWith(color: color),
             ),
           ),

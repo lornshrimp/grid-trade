@@ -117,7 +117,7 @@ void main() {
     await tester.tap(find.byKey(const Key('drawer-open-decision')));
     await _settle(tester);
     expect(find.byKey(const Key('holding-drawer')), findsNothing);
-    expect(opened, NavPage.dashboard);
+    expect(opened, NavPage.decision);
     // 上一次的焦点被重新打开时清掉了
     c.takeTradeFocus();
   });

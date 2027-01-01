@@ -81,22 +81,30 @@
 
 ## Wave 5：导航收敛、可达性与文案（需求 4、8.1/8.3/8.4、9）
 
-- [ ] 5.1 导航 9 → 6：`nav.dart` 新常量（`portfolio/decision/review/data/params/more` + 旧名别名）、`main.dart` 9 项改 6 项、新增 `DecisionPage`（Tab1 简报 / Tab2 明细，AppBar 合并为 `SyncMenuButton` + 添加标的 + 导出（仅明细）+ 更多）、新增「更多」页（建议版本 / 回测 / 帮助 / 关于 + 设置区），`NavPage.brief` 映射为「决策页 + Tab0」
+- [x] 5.1 导航 9 → 6：`nav.dart` 新常量（`portfolio/decision/review/data/params/more` + 旧名别名）、`main.dart` 9 项改 6 项、新增 `DecisionPage`（Tab1 简报 / Tab2 明细，AppBar 合并为 `SyncMenuButton` + 添加标的 + 导出（仅明细）+ 更多）、新增「更多」页（建议版本 / 回测 / 帮助 / 关于 + 设置区），`NavPage.brief` 映射为「决策页 + Tab0」
   _Requirements: 4.1, 4.2, 4.3_
-- [ ] 5.2 `CallbackShortcuts`：`Ctrl+1..6` 切页 / `F5` 同步 / `Ctrl+F` 聚焦当前页搜索 / `Esc` 关弹窗抽屉；焦点可见
+  _注（2027-01-01 实施）：`NavPage` 收敛为 `portfolio 0 / decision 1 / review 2 / data 3 / params 4 / more 5` + `count = 6`，旧名 `dashboard/brief/suggestions/backtest/help` **直接删除**（不留别名，靠 analyze 兜底，避免两套页号长期并存）；新增 `DecisionTab{today, detail}` 与 `kDecisionTabRequest`（`ValueNotifier<int?>`，写一次取一次即清空，与既有 `kHelpFocus` 同一套做法）。`DecisionPage` 用 `TabBar` + `TabBarView`，两个子页都加 `embedded: true`：只去掉各自的 `Scaffold`/`AppBar` 与重复的顶部快照条，页面逻辑零改动；明细页的「添加标的 / 今天做什么 / 导出 / 更多」在 `embedded` 下改为正文右上角一行小工具条（同一批控件、同一批回调）。`MorePage` 把 4 个低频页改成卡片 push 的二级路由，并把「字号 / 涨跌配色 / 数据目录」提到一级可见。`_Requirements: 4.1, 4.2, 4.3`_
+- [x] 5.2 `CallbackShortcuts`：`Ctrl+1..6` 切页 / `F5` 同步 / `Ctrl+F` 聚焦当前页搜索 / `Esc` 关弹窗抽屉；焦点可见
   _Requirements: 4.4, 9.2_
-- [ ] 5.3 更新受影响的 `app` 测试（页面挂载 / 跳转 / Tab 语义 / 快捷键），`navigation_test.dart`；`flutter analyze` 与 `flutter test` 全绿
+  _注（2027-01-01 实施）：快捷键统一挂在 `AppShell`（`CallbackShortcuts` + `Focus(autofocus: true)`），不散落到各页；`F5` 在 `controller.busy` 时直接忽略（不叠任务）。`Ctrl+F` 走新增的 `SearchFocusRegistry`（`app/lib/src/shortcuts.dart`：页面 initState 登记 / dispose 注销自己的 `FocusNode`，外壳只问「当前页号有没有搜索框」，没有就当没按），当前登记方是明细 Tab 的搜索框（`Key('decision-search')`）。`Esc` = `Navigator.maybePop()`。_
+- [x] 5.3 更新受影响的 `app` 测试（页面挂载 / 跳转 / Tab 语义 / 快捷键），`navigation_test.dart`；`flutter analyze` 与 `flutter test` 全绿
   _Requirements: 4.5_
-- [ ] 5.4 字号三档（`textScaler` 1.0 / 1.12 / 1.26 + `ui.text_scale` 持久化 + 设置入口），三档下 KPI / 表格 / 状态条不溢出；`text_scale_test.dart`
+  _注（2027-01-01 实施）：`widget_test.dart` 两条用例改为按 6 项侧栏断言（并在 `NavigationRail` 里定位标签，避免撞上正文同名文字）、决策页先切「明细」再点「添加标的」/「更多」；`holding_drawer_test.dart` 的 `NavPage.dashboard` 改 `NavPage.decision`。新增 `app/test/navigation_test.dart` 6 条：`Ctrl+1..6` 切页、`F5/Ctrl+F/Esc` 已绑定（读 `CallbackShortcuts.bindings`，`F5` 不真的跑网络）、无搜索框时 `Ctrl+F` 静默无效、`SearchFocusRegistry` 登记/注销、决策页默认 Tab 与跨页请求、更多页四卡 + 设置区。`app` 侧 `flutter analyze` 0 issue、`flutter test` **111 passed**（原 105 + 6）。_
+- [x] 5.4 字号三档（`textScaler` 1.0 / 1.12 / 1.26 + `ui.text_scale` 持久化 + 设置入口），三档下 KPI / 表格 / 状态条不溢出；`text_scale_test.dart`
   _Requirements: 9.1_
-- [ ] 5.5 `Semantics` 补齐：4 张主数字卡、涨跌数值、纯图标按钮（刷新 / 同步 / 更多 / 关闭）、环形图扇区
+  _注（2027-01-01 实施）：机制沿用 Wave 1 的 `UiScope`（读 `app_meta['ui.text_scale']` → `MediaQuery.textScaler`），本轮补**设置入口**：「更多」页设置区 `SegmentedButton<double>`（Key `text-scale-toggle`，标准 / 较大 / 更大）+ 关于页「显示设置」同款（Key `text-scale-toggle-about`），都写同一个 key。新增 `app/test/text_scale_test.dart` 6 条：三档 × 宽屏 1440×900（组合页 KPI 卡）与窄窗 400×800（组合页 + 数据管理页），断言无 RenderFlex 溢出。_
+- [x] 5.5 `Semantics` 补齐：4 张主数字卡、涨跌数值、纯图标按钮（刷新 / 同步 / 更多 / 关闭）、环形图扇区
   _Requirements: 9.3_
-- [ ] 5.6 窄窗适配：宽度 < 720 时 `FreshnessBar` 两行、抽屉改 sheet、持仓表首列处理；400×800 下组合页与数据管理页无页面级横向溢出；图表扇区/序列带图例文字
+  _注（2027-01-01 实施）：`_MainKpi` 外包 `Semantics(container: true, label: '标题，值，副标题')`，读屏不再把三行拆成三段；环形图扇区与图例在 Wave 3 已带 `Semantics`；纯图标按钮统一靠既有 `tooltip` 提供语义（Flutter 会把 tooltip 并进按钮语义），`SyncMenuButton` / 刷新 / 更多 / 抽屉 ✕ 均已覆盖。_
+- [x] 5.6 窄窗适配：宽度 < 720 时 `FreshnessBar` 两行、抽屉改 sheet、持仓表首列处理；400×800 下组合页与数据管理页无页面级横向溢出；图表扇区/序列带图例文字
   _Requirements: 9.4, 9.5_
-- [ ] 5.7 数据管理「同步交易流水」卡片瘦身：默认 3 条要点 + 「上次检查：结果 · 时间」+ 动作按钮，500 字说明移入「说明 ▾」折叠并在帮助页给锚点；卡片首屏高度 ≤ 160px
+  _注（2027-01-01 实施）：抽屉窄屏走 `showModalBottomSheet`（Wave 4 已做）；本轮实测 400×800 发现「最近动作」卡片表头 `Row` 横向溢出 87px（字号 126% 时 186px）→ 表头说明改 `Expanded` + 省略号，明细行在 <520 宽时拆成两行（时间 / 动作 / 结果 / 耗时一行 + 摘要一行），不再用五段定宽格子硬挤；`text_scale_test.dart` 的三档 × 400×800 用例覆盖回归。_
+- [x] 5.7 数据管理「同步交易流水」卡片瘦身：默认 3 条要点 + 「上次检查：结果 · 时间」+ 动作按钮，500 字说明移入「说明 ▾」折叠并在帮助页给锚点；卡片首屏高度 ≤ 160px
   _Requirements: 8.1_
-- [ ] 5.8 错误模板 `UiError` + `mapError()`（文件占用 / 格式 / 密钥 / 行情接口四类固定话术 + 兜底）+ `ErrorPanel`，替换 `加载失败：$e` 类直出；正文不出现英文异常类名与堆栈，技术细节只进「复制诊断信息」
+  _注（2027-01-01 实施）：默认只剩一行（开关 + 「打开软件时自动检查一次」+ `SyncMenuButton` + 「上次检查：结果 · 时间」）与一行折叠入口（`sync-setup-toggle`「路径与忽略代码」/ `sync-help-toggle`「说明」/「帮助页：数据从哪来 ›」指向 `NavPage.more`）；三个路径输入框与「保存设置」进 `_syncSetupOpen`，500 字口径说明进 `_syncHelpOpen`；卡片首屏高度约 110px（标题 + 2 行）。`trade_autosync_test` 改为先展开再填（并断言默认看不到「保存设置」）。_
+- [x] 5.8 错误模板 `UiError` + `mapError()`（文件占用 / 格式 / 密钥 / 行情接口四类固定话术 + 兜底）+ `ErrorPanel`，替换 `加载失败：$e` 类直出；正文不出现英文异常类名与堆栈，技术细节只进「复制诊断信息」
   _Requirements: 8.3, 8.4_
+  _注（2027-01-01 实施）：新增 `app/lib/src/ui_error.dart`（`UiError{what,hint,actions,details}` / `mapError` / `ErrorPanel` / `CenteredErrorPanel`）：`FileSystemException` errno 32 → 「文件正被别的程序占用」（关掉 Excel 再试）；其它 `FileSystemException` → 文件读写失败；格式关键字 → 「内容对不上表结构」；网络关键字 → 「行情接口没有响应」；`DatabaseKeyException` → 「打不开本地数据库」（明说数据没丢）；兜底「操作没有完成」。正文只用中文话术，`details`（`fmtError` 脱敏文本）只挂在「复制诊断信息」按钮上。替换点：决策明细 / 今天做什么 / 数据管理（含列映射历史）/ 参数 / 建议版本 / 复盘 / 组合页的 `加载失败：$e` 直出，`portfolio` 与 `review` 的错误字段由 `String?` 改存原始异常。测试 `app/test/ui_error_test.dart` 5 条（四类话术 + 兜底不吐类名 + `ErrorPanel` 交互）。_
 
 ## Wave 6：验证与收尾（需求 10）
 

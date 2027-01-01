@@ -301,6 +301,39 @@ class _DisplaySettings extends StatelessWidget {
             Text('平 0.00%', style: tt.bodyMedium?.copyWith(color: trade.flat, fontWeight: FontWeight.w700)),
           ],
         ),
+        const SizedBox(height: 12),
+        // v1.0 Wave 5（需求 9.1）：字号三档。与「更多」页的设置区同一份 ui.text_scale。
+        Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('字号', style: tt.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
+                  Text(
+                    '只放大文字，不改变布局结构；标准 / 较大 / 更大三档都做过不溢出检查。',
+                    style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 12),
+            SegmentedButton<double>(
+              key: const Key('text-scale-toggle-about'),
+              showSelectedIcon: false,
+              segments: const [
+                ButtonSegment<double>(value: 1.0, label: Text('标准')),
+                ButtonSegment<double>(value: 1.12, label: Text('较大')),
+                ButtonSegment<double>(value: 1.26, label: Text('更大')),
+              ],
+              selected: {ui.textScale},
+              onSelectionChanged: (sel) async {
+                await ui.setTextScale(sel.first);
+                if (context.mounted) showTopToast(context, '字号已切换');
+              },
+            ),
+          ],
+        ),
       ],
     );
   }

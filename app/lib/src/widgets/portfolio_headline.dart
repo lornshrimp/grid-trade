@@ -203,7 +203,15 @@ class _MainKpi extends StatelessWidget {
         ],
       ),
     );
-    return tooltip == null ? card : Tooltip(message: tooltip!, child: card);
+    // v1.0 Wave 5（需求 9.3）：主数字卡给读屏一句话 —— 「标题 值 副标题」，
+    // 否则读屏只会把三行文字拆成三段读，听不出哪个数配哪个标签。
+    final semantic = [title, value, ?sub].join('，');
+    final labelled = Semantics(
+      container: true,
+      label: semantic,
+      child: tooltip == null ? card : Tooltip(message: tooltip!, child: card),
+    );
+    return labelled;
   }
 }
 

@@ -15,6 +15,13 @@
 - 测试：`core_calc` 新增 T+0 同日买卖 4 条（**45 passed**）；`app` 新增 syncAndCalc 刷流水 1 条、其余展开 1 条（**57 passed**）；`data` 脱敏示例快照随表更新（**164 passed / 3 skipped**）；三侧 analyze 0 issue。本地库副本对账/验证脚本 `tool/diag_trades.dart`、`diag_ledger_qty.dart`、`verify_ledger_qty.dart` 留在 `packages/data/tool/`（只读）。
 
 ### Added
+- **v1.0 Wave 5 完成：导航 9→6、快捷键、字号三档、窄窗与错误口径（2027-01-01，`.kiro/specs/v1.0-ux-craft` 31/33，任务 5.1–5.8，见 `docs/07` 第 25 节、DEC-016/017）**：不改表结构、不新增依赖、不改计算口径。
+  - **导航**：`NavPage` 收敛为 `portfolio 0 / decision 1 / review 2 / data 3 / params 4 / more 5`（`count = 6`），旧名 `dashboard/brief/suggestions/backtest/help` 直接删除。新增 `DecisionPage`（`TabBar`：今天做什么 = 原盘后简报 / 明细 = 原决策台；AppBar 只留 `SyncMenuButton` + TabBar），两个子页以 `embedded: true` 内嵌，逻辑零改动；新增 `MorePage`（建议版本 / 回测 / 帮助 / 关于 四卡 push 二级路由 + 设置区：字号 / 涨跌配色 / 数据目录）。跨页切 Tab 走一次性 `kDecisionTabRequest`。
+  - **键盘**：`CallbackShortcuts` 挂在外壳 —— `Ctrl+1..6` 切页、`F5` 同步（busy 时忽略）、`Ctrl+F` 聚焦当前页搜索框（新增 `SearchFocusRegistry`，页面登记/注销自己的 `FocusNode`）、`Esc` 关最上层弹窗/抽屉。
+  - **字号与窄窗**：设置入口补到「更多 → 设置」与关于页（`text-scale-toggle` / `text-scale-toggle-about`，三档 1.0/1.12/1.26）；4 张主数字卡补 `Semantics(标题，值，副标题)`；400×800 实测修掉「最近动作」卡表头横向溢出（字号 126% 时 186px → 0），明细行 <520 宽拆两行。
+  - **同步卡片瘦身**：数据管理「同步交易流水」默认只剩一行状态（开关 + 自动检查说明 + `SyncMenuButton` + 上次检查结果/时间）与一行折叠入口（「路径与忽略代码」/「说明」/「帮助页 ›」），500 字口径说明与三个路径框收进折叠，首屏高度约 110px。
+  - **错误口径**：新增 `ui_error.dart`（`UiError` / `mapError` / `ErrorPanel` / `CenteredErrorPanel`）：文件被占用（errno 32）/ 其它文件读写失败 / 内容对不上表结构 / 行情接口没有响应 / 本地密钥不匹配五类固定话术 + 「操作没有完成」兜底；正文不出现英文异常类名与栈，技术细节只进「复制诊断信息」；替换七处 `加载失败：$e` 直出。
+  - **验证**：`app` `flutter analyze` 0 issue、`flutter test` **122 passed**（Wave 4 后 105；新增 `navigation_test` 6 / `text_scale_test` 6 / `ui_error_test` 5）；`data` 187 passed + 3 skipped、`core_calc` 45 未改动；`check-spec.ps1` 任务 31/33、0 错误 0 警告。
 - **v1.0 Wave 4 完成：详情抽屉、今日成交直达流水、手工行编辑与撤销（2027-01-01，`.kiro/specs/v1.0-ux-craft` 23/33，任务 4.1–4.5，见 `docs/07` 第 24 节、DEC-015）**：不改表结构、不新增依赖、不改计算口径。
   - 4.1 `PortfolioQueries.holdingDetail(code)`：一次返回 `HoldingRow` + 最近 10 笔流水 + 近 60 个持仓日成本线（单位成本 + 当日原始收盘价）+ 今日网格区间（参考买入价 = 收盘 ×（1+每跌）、参考卖出价 = 收盘 ×（1+每涨）、建底仓基准价取决策载荷 `basePositionPrice`；缺决策 / 缺阈值 / 缺收盘价分别说明原因）；`TradeLedgerQueries.recent` 增可选 `code` / `date` 参数（不传行为不变）。
   - 4.2 新增 `app/lib/src/widgets/holding_detail_drawer.dart`：宽屏（≥720）右侧 420 抽屉 / 窄屏底部 sheet，`Esc` 关闭；五块 = 概览 / 最近 10 笔流水（在数据管理查看）/ 现价与成本线迷你图（缺行情只画成本线）/ 今日网格区间 / 动作（复制代码、去决策台看这只）；替换旧的 11 行 `AlertDialog`。

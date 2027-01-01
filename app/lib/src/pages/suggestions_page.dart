@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../app_controller.dart';
 import '../format.dart';
 import '../widgets/top_toast.dart';
+import '../ui_error.dart';
 
 class _SugData {
   _SugData({required this.versions, this.selectedId, this.items = const []});
@@ -112,7 +113,9 @@ class _SuggestionsPageState extends State<SuggestionsPage> {
       body: FutureBuilder<_SugData>(
         future: _future,
         builder: (context, snap) {
-          if (snap.hasError) return Center(child: Text('加载失败：${fmtError(snap.error)}'));
+          if (snap.hasError) {
+            return CenteredErrorPanel(error: snap.error, retry: _reload);
+          }
           if (!snap.hasData) return const Center(child: CircularProgressIndicator());
           final data = snap.data!;
           return ListenableBuilder(

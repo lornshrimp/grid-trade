@@ -14,14 +14,24 @@ import '../trade_colors.dart';
 import '../ui_settings.dart';
 import '../widgets/portfolio_snapshot_bar.dart';
 import '../widgets/top_toast.dart';
+import '../ui_error.dart';
 
 class BriefPage extends StatefulWidget {
-  const BriefPage({super.key, required this.controller, this.onOpenPage});
+  const BriefPage({
+    super.key,
+    required this.controller,
+    this.onOpenPage,
+    this.embedded = false,
+  });
 
   final AppController controller;
 
-  /// 跳转其他页面（0 决策台 / 3 数据管理）。
+  /// 跳转其他页面（0 组合 / 3 数据管理）。
   final ValueChanged<int>? onOpenPage;
+
+  /// v1.0 Wave 5：作为「决策」页的 Tab 内嵌时不再自建 `Scaffold`/`AppBar`，
+  /// 也不再重复画顶部快照条（由 `DecisionPage` 统一提供）。
+  final bool embedded;
 
   @override
   State<BriefPage> createState() => _BriefPageState();
@@ -121,24 +131,21 @@ class _BriefPageState extends State<BriefPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('盘后简报'),
-        actions: [
-          IconButton(tooltip: '刷新', onPressed: _reload, icon: const Icon(Icons.refresh)),
-        ],
-      ),
-      body: Column(
-        children: [
+    final content = Column(
+      children: [
+        if (!widget.embedded)
           PortfolioSnapshotBar(
             controller: widget.controller,
-            onOpenPortfolio: widget.onOpenPage == null ? null : () => widget.onOpenPage!(NavPage.portfolio),
+            onOpenPortfolio:
+                widget.onOpenPage == null ? null : () => widget.onOpenPage!(NavPage.portfolio),
           ),
-          Expanded(
-            child: FutureBuilder<_BriefPageData>(
+        Expanded(
+          child: FutureBuilder<_BriefPageData>(
               future: _future,
               builder: (context, snap) {
-          if (snap.hasError) return Center(child: Text('加载失败：${fmtError(snap.error)}'));
+          if (snap.hasError) {
+            return CenteredErrorPanel(error: snap.error, retry: _reload);
+          }
           if (!snap.hasData) return const Center(child: CircularProgressIndicator());
           final d = snap.data!;
           final s = d.summary;
@@ -170,9 +177,18 @@ class _BriefPageState extends State<BriefPage> {
           );
               },
             ),
-          ),
+        ),
+      ],
+    );
+    if (widget.embedded) return content;
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('盘后简报'),
+        actions: [
+          IconButton(tooltip: '刷新', onPressed: _reload, icon: const Icon(Icons.refresh)),
         ],
       ),
+      body: content,
     );
   }
 

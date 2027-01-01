@@ -259,3 +259,35 @@
 - 当前决定：默认按建议执行。
 - 状态：默认采用（待评估）
 - 影响范围与修改点：`packages/data/lib/src/portfolio/portfolio_queries.dart`（`HoldingDetail` / `HoldingCostPoint` / `HoldingGridRange` / `holdingDetail`）、`packages/data/lib/src/ledger/trade_ledger.dart`（`recent(code:, date:)`）、`packages/data/lib/src/import_service.dart`（`updateManualTrade`、`ImportSummary.tradeId`）、`app/lib/src/widgets/holding_detail_drawer.dart`（新）、`app/lib/src/widgets/top_toast.dart`、`app/lib/src/widgets/manual_trade_dialog.dart`、`app/lib/src/app_controller.dart`（`updateManualTrade`、`TradeListFocus`）、`app/lib/src/pages/{portfolio_page,data_page}.dart`、`docs/07` §24。
+## DEC-016 导航 9→6 直接删旧页号常量、决策页两 Tab 内嵌原页面、跨页切 Tab 用一次性 ValueNotifier
+
+- 日期：2027-01-01
+- 阶段：技术（实施 Wave 5：5.1–5.3 时拍板）
+- 来源：`v1.0-ux-craft` 任务 5.1 / 5.2 / 5.3（需求 4.1–4.5）
+- 需要决定什么：① 旧页号常量是「留别名过渡」还是「直接删」；② 「决策页」怎么承载原简报页与决策台（复制逻辑 / 内嵌原页面）；③ 跨页要求「打开某个 Tab」用什么机制；④ `Ctrl+F` 的搜索框聚焦怎么在六个页面之间解耦。
+- 为什么需要拍板：都影响页面结构与后续每个页面的跳转写法，改晚成本高于一次做对。
+- 备选方案：
+  - ① A. 直接删除 `dashboard / brief / suggestions / backtest / help` 五个旧常量，让 `flutter analyze` 把漏改点全指出来，一个提交内改完；B. 保留成新常量的别名「过渡两个版本」→ 两套页号长期并存，`NavPage.help` 之类会悄悄把用户送到「更多」页而不是帮助页，比编译错更难查。
+  - ② A. 两个子页加 `embedded: true`（只去掉各自的 `Scaffold` / `AppBar` 与重复的顶部快照条，逻辑零改动），`DecisionPage` 负责 AppBar + TabBar + 共享快照条；B. 把简报与决策台的正文抽成公共组件、两页合成一个 StatefulWidget → 触碰 1400 行既有逻辑，回归面大且收益只是「看起来更整齐」。
+  - ③ A. `kDecisionTabRequest`（`ValueNotifier<int?>`，与既有 `kHelpFocus` 同一套做法，取一次即清空）；B. 引入路由库 / 给 `onOpenPage` 换带参签名（要改所有调用点）。
+  - ④ A. `SearchFocusRegistry`（页面 initState 登记、dispose 注销自己的 `FocusNode`，外壳按当前页号问一句）；B. 把六个页面的 `FocusNode` 提到外壳（页面与外壳强耦合，反而不易维护）。
+- 我的建议（默认执行）：① A、② A、③ A、④ A。
+- 当前决定：默认按建议执行（`app/lib/src/nav.dart`、`app/lib/src/pages/{decision_page,more_page}.dart`（新）、`app/lib/src/shortcuts.dart`（新）、`app/lib/main.dart`）。
+- 状态：默认采用（待评估）
+- 影响范围与修改点：`app/lib/main.dart`、`app/lib/src/nav.dart`、`app/lib/src/shortcuts.dart`（新）、`app/lib/src/pages/{decision_page,more_page}.dart`（新）、`app/lib/src/pages/{brief_page,dashboard_page,portfolio_page,data_page,about_page}.dart`、`app/test/{widget_test,navigation_test}.dart`、`docs/07` §25。
+
+## DEC-017 错误口径只给四类固定话术 + 兜底、同步卡片默认折叠、窄窗以「不溢出」为硬线
+
+- 日期：2027-01-01
+- 阶段：技术（实施 Wave 5：5.6–5.8 时拍板）
+- 来源：`v1.0-ux-craft` 任务 5.6 / 5.7 / 5.8（需求 8.1 / 8.3 / 8.4 / 9.4）
+- 需要决定什么：① 错误话术要不要穷举所有异常；② 数据管理同步卡片怎么瘦身；③ 窄窗（400 宽）溢出怎么修。
+- 为什么需要拍板：错误话术的边界决定维护成本；折叠策略决定「设置还能不能找到」；窄窗修法决定是改组件还是改版式。
+- 备选方案：
+  - ① A. 只对四类高频错误（文件占用 / 格式 / 本地密钥 / 行情接口）给固定话术，其余统一兜底「操作没有完成 + 复制诊断信息」；B. 按异常类型穷举 → 话术库过大、很快过期，且大多数异常自用场景一年遇不到一次。
+  - ② A. 默认只留「一行状态 + 一行折叠入口」，路径设置与 500 字口径说明各进一个折叠（`sync-setup-toggle` / `sync-help-toggle`），说明旁给「帮助页 ›」；B. 只折说明、路径常显 → 首屏仍被两个 560px 输入框顶掉。
+  - ③ A. 逐处修到底（表头 `Expanded`、明细行 <520 宽拆两行），并把「三档字号 × 400×800 无溢出」写成用例守住；B. 窄窗直接强制横向滚动 → 与「无页面级横向溢出」的验收标准冲突。
+- 我的建议（默认执行）：① A、② A、③ A。
+- 当前决定：默认按建议执行。
+- 状态：默认采用（待评估）
+- 影响范围与修改点：`app/lib/src/ui_error.dart`（新）、`app/lib/src/widgets/recent_jobs_card.dart`、`app/lib/src/pages/{data_page,params_page,suggestions_page,review_page,portfolio_page,dashboard_page,brief_page}.dart`、`app/lib/src/pages/more_page.dart`、`app/test/{ui_error_test,text_scale_test,trade_autosync_test}.dart`、`docs/07` §25。

@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import '../app_controller.dart';
 import '../app_info.dart';
 import '../format.dart';
+import '../nav.dart';
 import '../widgets/freshness_bar.dart';
 import '../widgets/sync_menu_button.dart';
 import '../paths.dart';
@@ -19,6 +20,7 @@ import '../widgets/info_tip.dart';
 import '../widgets/manual_trade_dialog.dart';
 import '../widgets/recent_jobs_card.dart';
 import '../widgets/top_toast.dart';
+import '../ui_error.dart';
 import 'import_mapping_page.dart';
 
 class _DataPageData {
@@ -53,8 +55,11 @@ class _DataPageData {
 }
 
 class DataPage extends StatefulWidget {
-  const DataPage({super.key, required this.controller});
+  const DataPage({super.key, required this.controller, this.onOpenPage});
   final AppController controller;
+
+  /// 跳转其他一级页（目前只用于「说明」旁的「帮助页：数据从哪来」）。
+  final ValueChanged<int>? onOpenPage;
 
   @override
   State<DataPage> createState() => _DataPageState();
@@ -89,6 +94,11 @@ class _DataPageState extends State<DataPage> {
   final _autoExcluded = TextEditingController();
   bool _autoEnabled = true;
   bool _autoInited = false;
+
+  /// v1.0 Wave 5（需求 8.1）：同步卡片默认只留「一行状态 + 动作」，
+  /// 路径设置与 500 字说明折起来 —— 首屏不再被一段长文顶走三屏。
+  bool _syncSetupOpen = false;
+  bool _syncHelpOpen = false;
   String _autoHolder = TradeAutoSyncSettings().holder;
   String _autoChannel = TradeAutoSyncSettings().channel;
   String? _valIndex;
@@ -776,7 +786,9 @@ class _DataPageState extends State<DataPage> {
       body: FutureBuilder<_DataPageData>(
         future: _future,
         builder: (context, snap) {
-          if (snap.hasError) return Center(child: Text('加载失败：${fmtError(snap.error)}'));
+          if (snap.hasError) {
+            return CenteredErrorPanel(error: snap.error, retry: _reload);
+          }
           if (!snap.hasData) return const Center(child: CircularProgressIndicator());
           final data = snap.data!;
           return ListenableBuilder(
@@ -811,44 +823,8 @@ class _DataPageState extends State<DataPage> {
                         children: [
                           Switch(value: _autoEnabled, onChanged: busy ? null : _toggleAutoSync),
                           Text(
-                            _autoEnabled
-                                ? '打开软件时自动检查一次（指纹没变自动跳过），也可随时点右侧「同步」'
-                                : '启动时不自动检查（仍可点右侧「同步」）',
+                            _autoEnabled ? '打开软件时自动检查一次' : '启动时不自动检查',
                             style: Theme.of(context).textTheme.bodyMedium,
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      Wrap(
-                        spacing: 12,
-                        runSpacing: 8,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          SizedBox(
-                            width: 560,
-                            child: _pathField(_autoExcel, '家庭资产数据.xlsx 路径（只读其中的交易流水工作表）'),
-                          ),
-                          SizedBox(
-                            width: 560,
-                            child: _pathField(_autoBroker, '交割单文件夹路径（只读其中的 .xls / .csv 文本交割单）'),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      SizedBox(
-                        width: 560,
-                        child: _pathField(_autoExcluded, '忽略的证券代码（逗号分隔，整行剔除；默认 949999）'),
-                      ),
-                      const SizedBox(height: 8),
-                      Wrap(
-                        spacing: 12,
-                        runSpacing: 8,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          FilledButton.icon(
-                            onPressed: busy ? null : _saveAutoSync,
-                            icon: const Icon(Icons.save_outlined),
-                            label: const Text('保存设置'),
                           ),
                           // v1.0：统一同步入口（主按钮 = 同步行情并计算；菜单可「只检查交易流水」）。
                           SyncMenuButton(controller: c, scope: '数据管理', onRefreshPage: _reload),
@@ -858,19 +834,80 @@ class _DataPageState extends State<DataPage> {
                           ),
                         ],
                       ),
-                      const SizedBox(height: 6),
-                      Text(
-                        '怎么工作：打开软件时（或点上方「同步」→「只检查交易流水」/ 组合页「同步行情并计算」）才检查一次，只看两个来源的大小与修改时间（不读内容），有变化才导入 —— '
-                        '不做定时轮询：交割单一天只更新一次，没必要每 15 秒扫一遍。'
-                        '① 家庭资产数据.xlsx：只取交易流水表里还没入库的行；② 交割单文件夹：多个文件可重叠（后导出的文件常带前一日的尾部行），按内容与成交编号跨文件去重，'
-                        '再与 Excel / 库里已有流水按「同日期 + 同代码 + 同方向 + 数量 + 金额（±1 元）」做语义去重，同一笔交易只留一条（Excel 已在库里的优先保留），'
-                        '并行的来源列会标明「交割单」；命中忽略代码的行整行剔除（默认 949999）。有新流水才触发增量重算，计算失败时流水不丢、可到数据体检重算。\n'
-                        '金额口径：买入成本、卖出净额一律取交割单的「发生金额」（最终结算金额，已含手续费 / 印花税 / 过户费），'
-                        '不用「成交单价 × 数量」反推 —— 买价会偏低、卖价会偏高，收益就虚了；该列为空时才按「数量 × 价格 ± 三费」补齐并给出提示。\n'
-                        '取舍：只增不删 —— 从 Excel 删掉某行或移走交割单文件不会删除库里已有流水（流水是事实记录，避免误删）；文件正被其它程序占用时本轮跳过并提示，关掉 Excel 后再点一次即可；'
-                        '交割单目前支持常见券商文本 .xls（GBK / UTF-8，制表符分隔，表头自动识别）；其它券商的表可用下方「① 导入交易记录 → 自定义列对应」导入。',
-                        style: Theme.of(context).textTheme.bodySmall,
+                      const SizedBox(height: 4),
+                      Wrap(
+                        spacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          TextButton.icon(
+                            key: const Key('sync-setup-toggle'),
+                            onPressed: () => setState(() => _syncSetupOpen = !_syncSetupOpen),
+                            icon: Icon(
+                              _syncSetupOpen ? Icons.expand_less : Icons.expand_more,
+                              size: 18,
+                            ),
+                            label: Text(_syncSetupOpen ? '收起路径设置' : '路径与忽略代码'),
+                          ),
+                          TextButton.icon(
+                            key: const Key('sync-help-toggle'),
+                            onPressed: () => setState(() => _syncHelpOpen = !_syncHelpOpen),
+                            icon: Icon(
+                              _syncHelpOpen ? Icons.expand_less : Icons.expand_more,
+                              size: 18,
+                            ),
+                            label: Text(_syncHelpOpen ? '收起说明' : '说明'),
+                          ),
+                          if (widget.onOpenPage != null)
+                            TextButton(
+                              onPressed: () => widget.onOpenPage!(NavPage.more),
+                              child: const Text('帮助页：数据从哪来 ›'),
+                            ),
+                        ],
                       ),
+                      if (_syncSetupOpen) ...[
+                        const SizedBox(height: 6),
+                        Wrap(
+                          spacing: 12,
+                          runSpacing: 8,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            SizedBox(
+                              width: 560,
+                              child: _pathField(_autoExcel, '家庭资产数据.xlsx 路径（只读其中的交易流水工作表）'),
+                            ),
+                            SizedBox(
+                              width: 560,
+                              child: _pathField(_autoBroker, '交割单文件夹路径（只读其中的 .xls / .csv 文本交割单）'),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        SizedBox(
+                          width: 560,
+                          child: _pathField(_autoExcluded, '忽略的证券代码（逗号分隔，整行剔除；默认 949999）'),
+                        ),
+                        const SizedBox(height: 8),
+                        FilledButton.icon(
+                          onPressed: busy ? null : _saveAutoSync,
+                          icon: const Icon(Icons.save_outlined),
+                          label: const Text('保存设置'),
+                        ),
+                      ],
+                      if (_syncHelpOpen) ...[
+                        const SizedBox(height: 6),
+                        Text(
+                          '怎么工作：打开软件时（或点上方「同步」→「只检查交易流水」/ 组合页「同步行情并计算」）才检查一次，只看两个来源的大小与修改时间（不读内容），有变化才导入 —— '
+                          '不做定时轮询：交割单一天只更新一次，没必要每 15 秒扫一遍。'
+                          '① 家庭资产数据.xlsx：只取交易流水表里还没入库的行；② 交割单文件夹：多个文件可重叠（后导出的文件常带前一日的尾部行），按内容与成交编号跨文件去重，'
+                          '再与 Excel / 库里已有流水按「同日期 + 同代码 + 同方向 + 数量 + 金额（±1 元）」做语义去重，同一笔交易只留一条（Excel 已在库里的优先保留），'
+                          '并行的来源列会标明「交割单」；命中忽略代码的行整行剔除（默认 949999）。有新流水才触发增量重算，计算失败时流水不丢、可到数据体检重算。\n'
+                          '金额口径：买入成本、卖出净额一律取交割单的「发生金额」（最终结算金额，已含手续费 / 印花税 / 过户费），'
+                          '不用「成交单价 × 数量」反推 —— 买价会偏低、卖价会偏高，收益就虚了；该列为空时才按「数量 × 价格 ± 三费」补齐并给出提示。\n'
+                          '取舍：只增不删 —— 从 Excel 删掉某行或移走交割单文件不会删除库里已有流水（流水是事实记录，避免误删）；文件正被其它程序占用时本轮跳过并提示，关掉 Excel 后再点一次即可；'
+                          '交割单目前支持常见券商文本 .xls（GBK / UTF-8，制表符分隔，表头自动识别）；其它券商的表可用下方「① 导入交易记录 → 自定义列对应」导入。',
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ],
                     ]),
                     const SizedBox(height: 12),
                     _section(context, '① 导入交易记录（可选：有交易记录时可贴合真实仓位）', [
@@ -1764,7 +1801,9 @@ class _SavedMappingsDialogState extends State<_SavedMappingsDialog> {
                 child: FutureBuilder<List<SavedTradeMapping>>(
                   future: _future,
                   builder: (context, snap) {
-                    if (snap.hasError) return Text('加载失败：${fmtError(snap.error)}');
+                    if (snap.hasError) {
+                      return ErrorPanel(error: snap.error, compact: true);
+                    }
                     if (!snap.hasData) return const Center(child: CircularProgressIndicator());
                     final list = snap.data!;
                     if (list.isEmpty) return Text('还没有保存过对应关系（在列映射向导第 3 步勾选「记住」即可保存）', style: tt.bodySmall);
