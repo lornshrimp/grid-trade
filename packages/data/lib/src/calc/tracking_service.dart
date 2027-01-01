@@ -33,8 +33,8 @@ class TrackedInstrumentView {
   /// 用户手动添加
   final bool isManual;
 
-  /// 用户显式忽略（列在「忽略的证券代码」里，且没有手动添加）：不取行情、不算指标与决策，
-  /// 持仓与账本仍保留。
+  /// 用户显式忽略（列在「忽略的证券代码」里，且没有手动添加）。v1.0.6 起忽略 = 导入交易流水时整行忽略、
+  /// 库里不留它的流水，因此正常情况下不会出现「被忽略又有持仓」；这里仅作兜底展示（如手动添加过的代码）。
   final bool isExcluded;
 
   /// 当前持仓数量（未持仓为 0）
@@ -70,9 +70,10 @@ class TrackingService {
 
   /// 被忽略、因此不取行情的代码 = 忽略清单 ∩ 当前持仓 − 手动添加（手动添加优先）。
   ///
-  /// 忽略清单就是交割单导入时那一份「忽略的证券代码」（见 [IgnoredCodesService]），
-  /// 不另存一份清单：导出阶段被忽略的代码本来就不进账本，自然不被追踪；
-  /// 已进账本的代码按这份清单从追踪范围里减掉，也就不再取行情（940018 这类场外货币基金即此情形）。
+  /// 忽略清单就是导入交易流水时整行忽略的那一份「忽略的证券代码」（见 [IgnoredCodesService]）：
+  /// v1.0.6 起被忽略的代码在导入时就被整行剔除、旧残留也会[IgnoredCodesService.purge]清掉，
+  /// 当前持仓里通常已没有它，这里的结果一般是空集；保留这个查询是兜底（例如测试里直接写库、
+  /// 或数据来自未清理的旧库）。手动添加的代码仍优先——它照常取行情。
   Future<Set<String>> notQuotedCodes() async {
     final ignored = await IgnoredCodesService(db).codes();
     if (ignored.isEmpty) return <String>{};
@@ -83,8 +84,9 @@ class TrackingService {
 
   /// 追踪中的代码集合 = （手动添加 ∪ 当前持仓）− 被忽略且未手动添加的代码。
   ///
-  /// 忽略只影响「取行情 / 算指标决策」这一侧：账本 L2/L3 与持仓市值口径不变，
-  /// 被忽略的标的仍是一条真实持仓。
+  /// v1.0.6 起忽略 = 导入时整行忽略、库里不留它的流水（见 [IgnoredCodesService.purge]），
+  /// 所以被忽略的代码本来就不在持仓里，也就不会被追踪；手动添加优先——加进追踪池的代码即使
+  /// 列在忽略清单里也照常取行情（只是它的交易流水仍然不导入）。
   Future<Set<String>> trackedCodes() async {
     final held = await heldQuantities();
     final manual = await manualCodes();
@@ -138,31 +140,37 @@ class TrackingService {
     return out;
   }
 
-  /// 「忽略的证券代码」清单变动后的清账：新增忽略的删掉它的 L4–L6 行（立即生效、无需重建），
-  /// 移出忽略的（重新要取行情）清 L4–L6 水位，等下一次计算补齐。
-  /// 返回是否需要重算（真值 = 有代码重新纳入追踪）。
-  Future<bool> applyIgnoredChange({
+  /// 「忽略的证券代码」清单变动后的清账（v1.0.6：忽略 = 导入时整行忽略）：
+  /// - 新增忽略 → 调 [IgnoredCodesService.purge] 把这些代码已入库的交易流水、账户、账本、指标/阈值/决策、
+  ///   行情/复权因子、公司行为、待重算任务一并从库里清掉（不再保留持仓，组合市值与成本随之更新）；
+  ///   若其中有被手动添加到追踪池的代码，清 L4–L6 水位并在下次计算重建（它照常取行情）。
+  /// - 移出忽略 → 若该代码本来就在追踪范围里（手动添加；或库里恰好还有持仓），清 L4–L6 水位，等下一次计算补齐。
+  ///
+  /// 返回 `needRecalc`（是否需要后台重算）与 `purged`（清了什么，供界面提示）。
+  Future<({bool needRecalc, IgnoredPurgeResult purged})> applyIgnoredChange({
     required Set<String> added,
     required Set<String> removed,
   }) async {
     final add = {for (final c in added) c.trim().toUpperCase()}..remove('');
     final rem = {for (final c in removed) c.trim().toUpperCase()}..remove('');
+    var purged = IgnoredPurgeResult.empty;
     if (add.isNotEmpty) {
-      final list = add.toList();
-      await db.transaction(() async {
-        await (db.delete(db.factIndicatorDaily)..where((t) => t.code.isIn(list))).go();
-        await (db.delete(db.factThresholdDaily)..where((t) => t.code.isIn(list))).go();
-        await (db.delete(db.factDecisionDaily)..where((t) => t.code.isIn(list))).go();
-      });
+      purged = await IgnoredCodesService(db).purge(only: add);
+      // 手动添加优先：仍在追踪池里的被忽略代码，L4–L6 被清了要重建（下次计算/同步行情时补）
+      final manual = await manualCodes();
+      if (add.any(manual.contains)) {
+        await invalidateCalc();
+        return (needRecalc: true, purged: purged);
+      }
     }
-    if (rem.isEmpty) return false;
-    // 移出忽略的代码如果本来就在追踪范围里（持仓或手动添加），需要重新算指标与决策。
+    if (rem.isEmpty) return (needRecalc: false, purged: purged);
+    // 移出忽略的代码如果本来就在追踪范围里（手动添加或仍有持仓），需要重新算指标与决策。
     final manual = await manualCodes();
     final held = await heldQuantities();
     final back = rem.where((c) => manual.contains(c) || held.containsKey(c)).toSet();
-    if (back.isEmpty) return false;
+    if (back.isEmpty) return (needRecalc: false, purged: purged);
     await invalidateCalc();
-    return true;
+    return (needRecalc: true, purged: purged);
   }
 
   /// 手动添加追踪标的；会清空 L4–L6 物化结果（下次计算重建）。

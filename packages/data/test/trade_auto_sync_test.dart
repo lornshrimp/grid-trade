@@ -367,6 +367,34 @@ void main() {
     expect((await db.select(db.factTrades).get()).any((t) => t.code == '512299'), isTrue);
   });
 
+  test('Excel 同样按忽略清单整行忽略：命中行不入库、不建账户，摘要计入「剔除忽略代码」', () async {
+    final db = AppDatabase.memory();
+    addTearDown(db.close);
+    final svc = TradeAutoSyncService(db);
+    // Excel 里多一行被忽略的场外货基 940018 + 一行正常 510300；只看 Excel（不扫交割单）
+    File(excelPath).writeAsBytesSync(_xlsx('家庭动产(场内投资)', [
+      _xlsxHeaders,
+      ['2026-12-23', '我', '示例券商', '940018', '示例货基', '证券买入', 10000, 1.000, -10000.0, 0.0, '证券买入'],
+      ['2026-12-20', '我', '示例券商', '510300', '沪深300ETF', '证券买入', 1000, 4.000, -4005.0, 5.0, '证券买入'],
+    ]));
+    final settings = TradeAutoSyncSettings(
+      enabled: true,
+      excelPath: excelPath,
+      brokerDir: '',
+      excludedCodes: const {'949999', '940018'},
+    );
+    final r = await svc.sync(force: false, settingsOverride: settings);
+    expect(r.ran, isTrue);
+    expect(r.excelInserted, 1);
+    expect(r.excludedRows, 1, reason: 'Excel 里的 940018 计入剔除忽略代码');
+    expect(r.duplicatesSkipped, 0, reason: '被忽略的行不算重复');
+    expect(r.summary, contains('剔除忽略代码 1 行'));
+    final rows = await db.select(db.factTrades).get();
+    expect(rows.map((t) => t.code).toList(), ['510300']);
+    final accs = await db.select(db.dimAccounts).get();
+    expect(accs.map((a) => a.code).toList(), ['510300'], reason: '被忽略的代码连账户维度也不建');
+  });
+
   test('指纹：Excel 内容变化 / 交割单新增文件 都会变化；纯 stat 不依赖读取内容', () async {
     final db = AppDatabase.memory();
     addTearDown(db.close);

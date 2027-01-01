@@ -8,8 +8,11 @@
 //  - Excel：只调用 [ExcelImporters.parseTrades]（自动定位交易流水表，其它工作表一概不读）；
 //          解析结果与库内 交割单 来源（import_batch 前缀 `jt-`）语义去重后入库（批次前缀仍为 `tr-`）。
 //  - 交割单：文件夹内 .xls/.csv/.txt（跳过 `~$` 与隐藏文件）逐个解析；文件间按 dedupKey（内容 + 成交编号
-//          + 文件内同内容序号）去重；命中忽略代码（默认 949999）整行剔除；入库批次前缀 `jt-`；
+//          + 文件内同内容序号）去重；入库批次前缀 `jt-`；
 //          对库内全部已有流水做跨来源语义去重（与 Excel 重合的一笔只留一条）。
+//  - 忽略代码（v1.0.6）：设置里的 excludedCodes 对 Excel 与交割单同样生效——命中即整行忽略、不入库
+//          （不写 fact_trades、不建 dim_accounts；ImportService.importTrades 统一过滤）。已在库里的残留由
+//          IgnoredCodesService.purge 在打开软件/保存忽略清单时清掉。
 //  - 只增不删：Excel 里删掉某行、或交割单文件被移走，都不会删除库里已有流水（避免误删历史）。
 //  - 文件被其它程序占用/读取失败：记入 warnings 并把指纹置空，用户关掉占用程序后再点一次即可重试。
 //  - 指纹 = Excel 的 大小+修改时间 + 交割单目录内候选文件的 名称/大小/修改时间 列表哈希；未变则整轮跳过。
@@ -50,7 +53,8 @@ class TradeAutoSyncSettings {
   /// 交割单文件夹的绝对路径。
   final String brokerDir;
 
-  /// 整行剔除的证券代码（大写；默认 949999 闲置资金理财）。
+  /// 整行忽略、不入库的证券代码（大写；默认 949999 闲置资金理财）。v1.0.6 起同时作用于 Excel 与交割单：
+  /// 命中这份清单的行在导入时整行跳过（不写 fact_trades、不建 dim_accounts）。
   final Set<String> excludedCodes;
 
   /// 交割单无「持有人 / 投资渠道」列时补齐账户维度的默认值。
@@ -155,7 +159,7 @@ class TradeAutoSyncResult {
   /// 因重复 / 库内已存在（语义相同）而跳过的笔数。
   final int duplicatesSkipped;
 
-  /// 交割单里命中忽略代码被整行剔除的行数。
+  /// 命中忽略代码被整行忽略的行数（v1.0.6 起 Excel 与交割单都计入）。
   final int excludedRows;
 
   /// 扫描的交割单文件数。
@@ -342,9 +346,11 @@ class TradeAutoSyncService {
               semanticSkip: true,
               semanticSkipBatchPrefix: kBrokerBatchPrefix,
               batchPrefix: kImportBatchPrefix.replaceAll('-', ''),
+              excludedCodes: s.excludedCodes,
             );
             excelInserted = sum.inserted;
-            dupSkipped += pre.rows.length - sum.inserted;
+            excluded += sum.excludedByIgnore; // v1.0.6：Excel 命中忽略代码同样整行不入库
+            dupSkipped += pre.rows.length - sum.inserted - sum.excludedByIgnore;
             if (pre.errors.isNotEmpty) {
               warnings.add('Excel 有 ${pre.errors.length} 行无法解析（首条：${pre.errors.first}）');
             }
@@ -405,9 +411,11 @@ class TradeAutoSyncService {
             note: '自动同步（交割单 $filesScanned 个文件）',
             semanticSkip: true,
             batchPrefix: kBrokerBatchPrefix.replaceAll('-', ''),
+            excludedCodes: s.excludedCodes,
           );
           brokerInserted = sum.inserted;
-          dupSkipped += drafts.length - sum.inserted;
+          excluded += sum.excludedByIgnore;
+          dupSkipped += drafts.length - sum.inserted - sum.excludedByIgnore;
         }
       }
     }

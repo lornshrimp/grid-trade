@@ -160,6 +160,7 @@ class AppController extends ChangeNotifier {
     freshness = null;
     recentJobs = const [];
     lastReceipt = null;
+    lastIgnoredPurge = null;
     queries = CalcQueries(next);
     suggestions = SuggestionService(next);
     paramSets = ParamSetService(next);
@@ -175,6 +176,7 @@ class AppController extends ChangeNotifier {
     tradeMappings = TradeMappingStore(next);
     autoSync = TradeAutoSyncService(next);
     portfolio = PortfolioQueries(next);
+    _startupMaintenance = _purgeIgnoredOnStartup(next);
     _restartAutoSyncTimers();
     unawaited(ui.load());
     unawaited(loadOpsTiming());
@@ -968,7 +970,8 @@ class AppController extends ChangeNotifier {
             ? ''
             : '；已套用上次的列对应（工作表「${lastImportAppliedMapping!.sheetName}」· 表头第 ${lastImportAppliedMapping!.headerRowIndex} 行，如需修改请在「导入交易记录」区点「修改列对应」）';
         final next = s.inserted == 0 ? '' : '。当前持仓 ${held.length} 只已自动纳入追踪，下一步请点「同步行情并计算」';
-        return '交易流水：共 ${s.total} 行（新增 ${s.inserted}，已存在/跳过 ${s.skipped}）$meta$dup$err$applied$next';
+        final ignored = s.excludedByIgnore == 0 ? '' : '；命中忽略代码 ${s.excludedByIgnore} 行，整行未导入';
+        return '交易流水：共 ${s.total} 行（新增 ${s.inserted}，已存在/跳过 ${s.skipped}）$meta$dup$ignored$err$applied$next';
       });
 
   /// 按列映射解析一份交易流水文件（只在内存解析，不写库）。向导第 2/3 步与测试用。
@@ -1015,10 +1018,11 @@ class AppController extends ChangeNotifier {
             ? ''
             : '；跳过 ${mp.errors.length} 行（首条：${redactErrorMessage(mp.errors.first, maxLength: 80)}）';
         final dup = s.manualDuplicates == 0 ? '' : '；其中 ${s.manualDuplicates} 行疑似与手工记录重复，已跳过';
+        final ignored = s.excludedByIgnore == 0 ? '' : '；命中忽略代码 ${s.excludedByIgnore} 行，整行未导入';
         final other = mp.otherCount == 0 ? '' : '；分类为「其他」${mp.otherCount} 行（不影响持仓，请确认方向列是否选对）';
         final next = s.inserted == 0 ? '' : '。当前持仓 ${held.length} 只已自动纳入追踪，下一步请点「同步行情并计算」';
         lastImportMappingNote = note;
-        return '交易流水：共 ${s.total} 行（新增 ${s.inserted}，已存在/跳过 ${s.skipped}）$meta$dup$err$other$next；$note';
+        return '交易流水：共 ${s.total} 行（新增 ${s.inserted}，已存在/跳过 ${s.skipped}）$meta$dup$ignored$err$other$next；$note';
       });
 
   // ---------------------------------------------------------------------------
@@ -1058,26 +1062,56 @@ class AppController extends ChangeNotifier {
   /// 上次自动同步的状态（指纹 / 时间 / 结果摘要）。
   Future<TradeAutoSyncState> autoSyncState() => autoSync.loadState();
 
+  /// 最近一次「按忽略清单从库里清理残留」的结果（保存设置时由 [saveAutoSyncSettings] 写入、
+  /// 启动清理时由 [_purgeIgnoredOnStartup] 写入）；界面据此提示清掉了什么。没有清理时为 null。
+  IgnoredPurgeResult? lastIgnoredPurge;
+
+  Future<void>? _startupMaintenance;
+
+  /// 仅测试用：等待「打开软件时按忽略清单清理残留」这一维护任务完成。
+  @visibleForTesting
+  Future<void> get startupMaintenance => _startupMaintenance ?? Future<void>.value();
+
+  /// 打开软件/换库时按「忽略的证券代码」清单清一次库（v1.0.6：忽略 = 库里不应存在它的流水）。
+  ///
+  /// 旧版本里 Excel 导入没有按忽略清单过滤，像场外货币基金这类后来才被忽略的代码可能还留着交易流水、
+  /// 账户与账本行；这里把它们清掉并通知各页重取（组合市值/成本、复盘、决策台随之更新）。
+  /// 没有残留时什么都不做；异常静默（不打断启动）。
+  Future<void> _purgeIgnoredOnStartup(AppDatabase target) async {
+    try {
+      final r = await IgnoredCodesService(target).purge();
+      if (!r.changed || !identical(target, db)) return;
+      lastIgnoredPurge = r;
+      revision++;
+      notifyListeners();
+    } catch (_) {
+      // 启动清理失败不打断界面；保存忽略清单时还会再清一次
+    }
+  }
+
   /// 保存同步设置（启动时是否检查 / 监视路径 / 忽略代码 / 默认持有人与渠道）。
   ///
-  /// 「忽略的证券代码」这一份清单同时也是「不取行情」的清单（见 IgnoredCodesService）：
-  /// 新增忽略 → 立即删掉该代码的指标/阈值/决策行（不取行情、不算决策，持仓与账本照旧）；
-  /// 移出忽略且本来就在追踪里 → 清 L4–L6 水位并在后台补算，让它重新取行情、重新算指标。
+  /// v1.0.6：忽略的证券代码 = 导入交易流水时整行忽略、库里不应存在它的流水：
+  /// 新增忽略 → [TrackingService.applyIgnoredChange] 会把这些代码已入库的交易流水、账户、账本、
+  /// 指标/阈值/决策、行情与复权因子一并从库里清掉（组合市值与成本随之更新），不再只是不取行情；
+  /// 移出忽略且本来就在追踪里 → 清 L4–L6 水位并在后台补算。
   /// 保存后 0.4 秒做一次检查（指纹没变会自动跳过）。
   Future<void> saveAutoSyncSettings(TradeAutoSyncSettings s) async {
     final before = await autoSync.loadSettings(defaultAutoSyncSettings());
     await autoSync.saveSettings(s);
+    lastIgnoredPurge = null;
     var codesChanged = false;
     if (!_sameCodes(before.excludedCodes, s.excludedCodes)) {
       codesChanged = true;
       final added = s.excludedCodes.difference(before.excludedCodes);
       final removed = before.excludedCodes.difference(s.excludedCodes);
-      final needRecalc = await tracking.applyIgnoredChange(added: added, removed: removed);
-      if (needRecalc && !busy && dbPath != null) {
+      final res = await tracking.applyIgnoredChange(added: added, removed: removed);
+      lastIgnoredPurge = res.purged;
+      if (res.needRecalc && !busy && dbPath != null) {
         unawaited(_runJob('calc').catchError((Object _) => ''));
       }
     }
-    // 忽略清单变了也算数据变了：决策台 / 复盘看板 / 组合页按新清单重取（被忽略的标的不再出现），
+    // 忽略清单变了也算数据变了：决策台 / 复盘看板 / 组合页按新清单重取（被忽略的标的与其流水不再出现），
     // 否则它们挂在 IndexedStack 里不会重新查询，仍显示旧列表。
     if (codesChanged) revision++;
     notifyListeners();

@@ -188,7 +188,7 @@ void main() {
 
     await tester.enterText(_fieldByLabel('家庭资产数据.xlsx 路径（只读其中的交易流水工作表）'), r'D:\数据\家庭资产数据.xlsx');
     await tester.enterText(_fieldByLabel('交割单文件夹路径（只读其中的 .xls / .csv 文本交割单）'), r'D:\数据\交割单');
-    await tester.enterText(_fieldByLabel('忽略的证券代码（逗号分隔；这类标的不取行情，如 940018 场外货币基金）'), '949999，990991 990992');
+    await tester.enterText(_fieldByLabel('忽略的证券代码（逗号分隔；导入交易流水时整行忽略、不入库，如 940018 场外货币基金）'), '949999，990991 990992');
     await tester.pump();
 
     await tester.ensureVisible(find.text('保存设置'));
@@ -207,6 +207,96 @@ void main() {
 
     // 等顶部提示自动消失，避免遗留定时器
     await tester.pump(const Duration(seconds: 3));
+  });
+
+  test('保存忽略清单（v1.0.6）：已入库的 940018 流水、账户、账本一并从库里清掉；lastIgnoredPurge 给出摘要', () async {
+    final db = AppDatabase.memory();
+    addTearDown(db.close);
+    await db.customStatement(
+      "INSERT INTO dim_instruments (code, name, invest_type, invest_way, is_active, is_invested) VALUES ('940018', '示例货基', '基金', '场外', 1, 0)",
+    );
+    await db.customStatement("INSERT INTO dim_accounts (id, holder, channel, code) VALUES (1, '我', '示例券商', '940018')");
+    await db.customStatement(
+      "INSERT INTO fact_trades (code, date, holder, channel, trade_class, qty, price, amount, dedup_key) "
+      "VALUES ('940018', '2026-12-23', '我', '示例券商', 'buy', 1000, 1.0, -1000, 'legacy1')",
+    );
+    await db.customStatement("INSERT INTO fact_position_daily (account_id, date, holding_qty) VALUES (1, '2026-12-23', 1000)");
+    await db.customStatement(
+      "INSERT INTO fact_account_daily (account_id, date, balance, invest_cost) VALUES (1, '2026-12-23', 1000, 1000)",
+    );
+
+    final c = AppController(db);
+    await c.startupMaintenance; // 默认只忽略 949999 → 启动清理不动 940018
+    expect(c.lastIgnoredPurge, isNull);
+    expect(await db.select(db.factTrades).get(), hasLength(1));
+
+    await c.saveAutoSyncSettings(const TradeAutoSyncSettings(excludedCodes: {'949999', '940018'}));
+    final p = c.lastIgnoredPurge!;
+    expect(p.changed, isTrue);
+    expect(p.codes, {'940018'});
+    expect(p.trades, 1);
+    expect(p.accounts, 1);
+    expect(p.positions, 1);
+    expect(p.accountDays, 1);
+    expect(p.summary, allOf(contains('940018'), contains('交易流水 1 笔')));
+    expect(await db.select(db.factTrades).get(), isEmpty);
+    expect(await db.select(db.dimAccounts).get(), isEmpty);
+    expect(await db.select(db.factPositionDaily).get(), isEmpty);
+    expect(await db.select(db.factAccountDaily).get(), isEmpty);
+    expect(await db.select(db.dimInstruments).get(), hasLength(1), reason: '品种目录保留');
+  });
+
+  test('打开软件时按忽略清单自动清理旧残留（启动维护），并让已打开页面重取', () async {
+    final db = AppDatabase.memory();
+    addTearDown(db.close);
+    await TradeAutoSyncService(db).saveSettings(const TradeAutoSyncSettings(excludedCodes: {'949999', '940018'}));
+    await db.customStatement(
+      "INSERT INTO fact_trades (code, date, trade_class, qty, price, amount, dedup_key) "
+      "VALUES ('940018', '2026-12-23', 'buy', 1000, 1.0, -1000, 'legacy2')",
+    );
+    final c = AppController(db);
+    final rev0 = c.revision;
+    await c.startupMaintenance;
+    expect(c.lastIgnoredPurge?.codes, {'940018'});
+    expect(c.revision, greaterThan(rev0), reason: 'revision 变化让 IndexedStack 里的页面重取');
+    expect(await db.select(db.factTrades).get(), isEmpty);
+  });
+
+  testWidgets('数据管理页：保存忽略代码后提示「已按忽略清单从库里清除…」', (tester) async {
+    tester.view.physicalSize = const Size(1400, 2600);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final db = AppDatabase.memory();
+    addTearDown(db.close);
+    await db.customStatement(
+      "INSERT INTO dim_instruments (code, name, invest_type, invest_way, is_active, is_invested) VALUES ('940018', '示例货基', '基金', '场外', 1, 0)",
+    );
+    await db.customStatement("INSERT INTO dim_accounts (id, holder, channel, code) VALUES (1, '我', '示例券商', '940018')");
+    await db.customStatement(
+      "INSERT INTO fact_trades (code, date, holder, channel, trade_class, qty, price, amount, dedup_key) "
+      "VALUES ('940018', '2026-12-23', '我', '示例券商', 'buy', 1000, 1.0, -1000, 'legacy3')",
+    );
+    final c = AppController(db);
+    await tester.pumpWidget(MaterialApp(home: DataPage(controller: c)));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('sync-setup-toggle')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      _fieldByLabel('忽略的证券代码（逗号分隔；导入交易流水时整行忽略、不入库，如 940018 场外货币基金）'),
+      '940018',
+    );
+    await tester.pump();
+    await tester.ensureVisible(find.text('保存设置'));
+    await tester.tap(find.text('保存设置'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('已按忽略清单从库里清除 940018：交易流水 1 笔'), findsOneWidget);
+    expect(await db.select(db.factTrades).get(), isEmpty);
+    expect(c.lastIgnoredPurge?.trades, 1);
+
+    await tester.pump(const Duration(seconds: 3)); // 等顶部提示消失，避免遗留定时器
   });
 }
 

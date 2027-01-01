@@ -5,6 +5,7 @@ import 'package:drift/drift.dart';
 
 import 'database.dart';
 import 'calc/calc_pipeline.dart' show CalcScope;
+import 'calc/ignored_codes.dart';
 import 'importers/excel_importers.dart';
 import 'importers/xlsx_reader.dart' show fnv1a64Hex;
 import 'ledger/trade_ledger.dart';
@@ -28,6 +29,7 @@ class ImportSummary {
     this.manualDuplicates = 0,
     this.manualDuplicateHints = const [],
     this.semanticDuplicates = 0,
+    this.excludedByIgnore = 0,
     this.tradeId,
   });
 
@@ -49,6 +51,10 @@ class ImportSummary {
   /// 本次导入中被判定为「与库内已有流水（Excel / 交割单 / 历史迁移）语义相同」而跳过的行数
   /// （v0.8 跨来源语义去重；仅 [ImportService.importTrades] 调用方传 `semanticSkip: true` 时生效）。
   final int semanticDuplicates;
+
+  /// 本次导入中命中「忽略的证券代码」清单、整行跳过不入库的行数（v1.0.6 起所有交易流水入口统一过滤，
+  /// 包括 Excel、列映射、历史迁移与交割单；交割单解析阶段已经预先剔除的行不重复计在这里）。
+  final int excludedByIgnore;
 
   Map<String, dynamic> toJson() => {
         'batchId': batchId,
@@ -177,12 +183,22 @@ class ImportService {
     String batchPrefix = 'tr',
     bool semanticSkip = false,
     String? semanticSkipBatchPrefix,
+    Set<String>? excludedCodes,
   }) async {
     final batchId = _batchId(batchPrefix);
     final started = _now();
     var inserted = 0;
     var semanticDup = 0;
+    var ignoredRows = 0;
     final dupHints = <TradeDraft>[];
+    // v1.0.6：忽略的证券代码 = 导入交易流水时整行忽略（不写 fact_trades、不建账户）。
+    // 不传 [excludedCodes] 时读「自动同步交易流水」设置里的那份唯一清单。
+    final ignored = excludedCodes == null
+        ? await IgnoredCodesService(db).codes()
+        : {
+            for (final c in excludedCodes)
+              if (c.trim().isNotEmpty) c.trim().toUpperCase(),
+          };
     await db.transaction(() async {
       final manualIdx = <String, List<FactTrade>>{};
       for (final m in await _manualTrades()) {
@@ -201,6 +217,10 @@ class ImportService {
       }
       for (final r in rows) {
         if (skipDedupKeys.contains(r.dedupKey)) continue;
+        if (ignored.contains(r.code.trim().toUpperCase())) {
+          ignoredRows++;
+          continue;
+        }
         final cands = manualIdx['${r.date}|${r.code}|${r.tradeClass.name}'];
         if (cands != null && cands.any((m) => _sameTrade(m.qty, r.qty, m.amount, r.amount))) {
           dupHints.add(r);
@@ -223,6 +243,7 @@ class ImportService {
           '疑似与手工记录重复 ${dupHints.length} 行，已跳过（前 ${dupHints.length > 3 ? 3 : dupHints.length} 条：'
               '${dupHints.take(3).map((d) => '${d.date} ${d.code} 数量 ${d.qty}').join('；')}）',
         if (semanticDup > 0) '与已有记录相同 $semanticDup 行，已跳过',
+        if (ignoredRows > 0) '命中忽略代码 $ignoredRows 行，整行不导入',
       ];
       await db.into(db.importBatches).insert(
             ImportBatchesCompanion.insert(
@@ -251,6 +272,7 @@ class ImportService {
         for (final d in dupHints.take(3)) DuplicateHint(date: d.date, code: d.code, qty: d.qty),
       ],
       semanticDuplicates: semanticDup,
+      excludedByIgnore: ignoredRows,
     );
   }
 
@@ -262,6 +284,7 @@ class ImportService {
     final batchId = '$kManualBatchPrefix${now.millisecondsSinceEpoch}-${_manualSeq++}';
     final started = _now();
     final code = input.code.trim().toUpperCase();
+    await _rejectIfIgnored(code);
     final date = input.date.trim();
     final cls = input.tradeClass;
     final qty = manualTradeQty(cls, input.qty);
@@ -356,6 +379,7 @@ class ImportService {
       throw StateError('只能编辑手工录入的流水；其他来源请改源文件后重新同步');
     }
     final code = input.code.trim().toUpperCase();
+    await _rejectIfIgnored(code);
     final date = input.date.trim();
     final cls = input.tradeClass;
     final qty = manualTradeQty(cls, input.qty);
@@ -490,6 +514,17 @@ class ImportService {
       ),
       code: row.code,
     );
+  }
+
+  /// 手工录入也不允许写进忽略清单里的代码（v1.0.6：忽略 = 库里不应存在它的流水）。
+  Future<void> _rejectIfIgnored(String code) async {
+    if (code.isEmpty) return;
+    if ((await IgnoredCodesService(db).codes()).contains(code)) {
+      throw StateError(
+        '$code 在「忽略的证券代码」清单里（导入交易流水时整行忽略、不入库）。'
+        '要记录它的流水，请先到「数据管理 → 同步交易流水 → 路径与忽略代码」把它移出忽略清单',
+      );
+    }
   }
 
   /// 写入一行流水（维度补齐 + fact_trades 幂等插入）；已存在同 dedupKey 返回 false。

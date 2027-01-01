@@ -466,3 +466,18 @@
 - 当前决定：默认按建议执行。
 - 状态：默认采用（待评估）
 - 影响范围与修改点：`packages/data/lib/src/review/review_queries.dart`（`hiddenCodes` / `_addHiddenFilter`、`reviewInstruments` / `accountsOf` / `positionReview` / `sellIncrementReview` / `efficiencyReview` / `positionSeries` / `sellSeries` / `processRows` / `marketReview`）；`app/lib/src/app_controller.dart`（`saveAutoSyncSettings` 忽略清单变化时 `revision++`）；测试 `packages/data/test/review_queries_test.dart`、`app/test/review_page_test.dart`；文档 `docs/07` §26.10、`docs/ux-review-v1.0.md` §15、`CHANGELOG.md`、`AGENTS.md`。
+## DEC-029 「忽略的证券代码」= 导入交易流水时整行忽略、库里不留它的流水（不再只是「不取行情」）
+
+- 日期：2027-01-01
+- 阶段：产品 / 口径（v1.0.6 人工试用反馈，修订 DEC-019 / DEC-028）
+- 来源：用户否决 DEC-028 的「被忽略代码仍是真实持仓、照常计入组合市值与成本」：「既然已经设置了刷新交易流水时将其忽略，那就是不应当计入，你应当按照导入时就不将其导入来处理，换句话说，数据库里就不应该有它，否则不叫做导入交易流水时忽略。」
+- 需要决定什么：忽略清单作用在「导入入库」还是只作用在「取行情 / 算指标决策」；库里已有的忽略代码（历史上已入库）怎么处置；手工记账、手动添加追踪与它的边界；清理在什么时候触发。
+- 为什么需要拍板：v1.0.5 及之前忽略清单只作用于取行情一侧（`notQuotedCodes` / 复盘层隐藏），940018 这类代码仍留在 `fact_trades`、`dim_accounts`、账本与组合市值里；根因是 Excel 自动同步分支没有按 `excludedCodes` 过滤（只有交割单解析器传了），所以「刷新交易流水时忽略」对 Excel 来源实际没生效。
+- 备选方案：
+  - A（采用）：忽略 = 导入交易流水时整行忽略、库里不留它的流水。① 所有交易流水入口（Excel 自动同步、交割单、列映射导入、历史迁移，统一走 `ImportService.importTrades`）在入库前按忽略清单过滤：命中行不写 `fact_trades`、不建 `dim_accounts`，计入 `ImportSummary.excludedByIgnore` 与导入摘要；② 新增 `IgnoredCodesService.purge`：删该代码的交易流水、账户维度、这些账户的持仓/账户日级账本、指标/阈值/决策、行情与复权因子/公司行为、待重算队列（保留 `dim_instruments` 品种目录、`tracked_instruments` 手动添加、历史建议版本）；③ 触发时机：保存设置新增忽略时（`TrackingService.applyIgnoredChange` 内调 `purge`）＋ 每次打开软件 / 换库时启动维护清一次残留；④ 手工记账 / 修改手工记录也不允许写进忽略清单的代码（提示先移出忽略清单）；⑤ 手动添加优先只保留在「追踪与取行情」：手动添加的代码照常取行情，但它的交易流水仍不导入；⑥ 清理后组合页 / 快照 / 复盘 / 决策 / 健康检查自然不再有它（`revision++` + `notifyListeners` 让 `IndexedStack` 里已打开的页面重取）。不改表结构（`schemaVersion` 仍 3），不重算其余账户（账本按账户独立，其余行有效）。
+  - B（保留 v1.0.5）：只在复盘 / 决策 / 取行情侧隐藏，账本与组合页照旧计入：与用户「导入时就忽略 = 库里不应该有它」的口径相反，否决。
+  - C（把被忽略代码从 Excel 源表删掉才准用）：把软件该做的过滤推给用户，不可接受。
+- 我的建议（默认执行）：A。
+- 当前决定：默认按建议执行（v1.0.6 已实现）。
+- 状态：默认采用（待评估）
+- 影响范围与修改点：`packages/data/lib/src/calc/ignored_codes.dart`（`IgnoredPurgeResult`、`IgnoredCodesService.purge`）；`packages/data/lib/src/import_service.dart`（`importTrades(excludedCodes:)` 过滤 + `ImportSummary.excludedByIgnore`；`addManualTrade` / `updateManualTrade` 拒绝忽略代码）；`packages/data/lib/src/importers/trade_auto_sync.dart`（Excel / 交割单都传 `excludedCodes`、`excludedRows` 计入 Excel 命中行）；`packages/data/lib/src/calc/tracking_service.dart`（`applyIgnoredChange` 改调 `purge`，返回 `({needRecalc, purged})`）；`app/lib/src/app_controller.dart`（`lastIgnoredPurge` / `_purgeIgnoredOnStartup` / `startupMaintenance`、`saveAutoSyncSettings`、导入消息）；`app/lib/src/pages/data_page.dart`（输入框标签与说明、保存后 toast）；测试 `packages/data/test/ignored_codes_test.dart`（新）、`calc_scope_test.dart`、`trade_auto_sync_test.dart`、`app/test/trade_autosync_test.dart`；文档 `docs/07` §26.11、`docs/ux-review-v1.0.md` §16、`CHANGELOG.md`、`AGENTS.md`。

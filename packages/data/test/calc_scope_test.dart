@@ -2,7 +2,7 @@
 //
 // 这组用例守的是两件事：
 //   1) 局部重算的结果与「改成全量重算」逐行一致（账本 L2/L3、阈值 L5、决策 L6 都不许差）；
-//   2) 「不取行情的标的」真的被排除在追踪范围与行情同步之外（持仓与账本仍保留）。
+//   2) 「忽略的证券代码」= 导入时整行忽略：加进忽略清单会清理库里已有残留，之后不在追踪范围里。
 
 import 'package:data/data.dart';
 import 'package:drift/drift.dart' hide isNotNull, isNull;
@@ -255,15 +255,15 @@ void main() {
     expect(day3.holdingQty, 1000, reason: 'days[4] 之前不受影响（只有 days[0] 那笔 1000）');
   });
 
-  test('「忽略的证券代码」= 不取行情清单：排除在追踪与候选之外、持仓账本仍保留、手动添加优先', () async {
+  test('「忽略的证券代码」= 导入时整行忽略：加进忽略清单会清掉库里已入库的流水/账户/账本，之后不在追踪与候选里', () async {
     final days = _tradingDays(10);
     final db = AppDatabase.memory();
     addTearDown(db.close);
     await _seed(db, days);
-    // 一只场外货币基金（无前复权行情、invest_type 为空）
+    // 一只场外货币基金（无前复权行情、invest_type 为空），模拟旧版本 Excel 漏过滤时已入库
     await db.into(db.dimInstruments).insert(DimInstrumentsCompanion.insert(
           code: '940018',
-          name: const Value('华泰紫金天天发货币'),
+          name: const Value('示例货基'),
         ));
     await db.into(db.dimAccounts).insert(DimAccountsCompanion.insert(holder: '张三', channel: '基金', code: '940018'));
     await db.into(db.factTrades).insert(FactTradesCompanion.insert(
@@ -277,32 +277,77 @@ void main() {
           tradeClass: 'buy',
           dedupKey: 'm1',
         ));
+    final acc940018 = await (db.select(db.dimAccounts)..where((t) => t.code.equals('940018'))).getSingle();
+    // 残留的账本 / 指标 / 决策 / 行情 / 待重算任务：验证 purge 一并清掉
+    await db.into(db.factPositionDaily).insert(FactPositionDailyCompanion.insert(
+          accountId: acc940018.id,
+          date: days[0],
+          holdingQty: const Value(10000),
+        ));
+    await db.into(db.factAccountDaily).insert(FactAccountDailyCompanion.insert(
+          accountId: acc940018.id,
+          date: days[0],
+          investCost: const Value(10000),
+          balance: const Value(10000),
+        ));
+    await db.into(db.factIndicatorDaily).insert(FactIndicatorDailyCompanion.insert(
+          code: '940018',
+          date: days[0],
+          closeQfq: 1.0,
+        ));
+    await db.into(db.factDecisionDaily).insert(FactDecisionDailyCompanion.insert(code: '940018', date: days[0]));
+    await db.into(db.factQuoteRaw).insert(FactQuoteRawCompanion.insert(
+          code: '940018',
+          date: days[0],
+          close: 1.0,
+          fetchedAt: '2025-03-03T00:00:00Z',
+        ));
+    await db.into(db.recalcQueue).insert(RecalcQueueCompanion.insert(layer: 'L6', scope: '940018', createdAt: 'x'));
 
     final tracking = TrackingService(db);
     final autoSync = TradeAutoSyncService(db);
-    expect(await tracking.trackedCodes(), contains('940018'), reason: '持仓默认纳入追踪');
+    expect(await tracking.trackedCodes(), contains('940018'), reason: '入库后、忽略前持仓默认纳入追踪');
 
-    // 唯一的一份排除清单：交割单导入设置里的「忽略的证券代码」
+    // 唯一的一份排除清单：自动同步交易流水设置里的「忽略的证券代码」
     await autoSync.saveSettings(const TradeAutoSyncSettings(excludedCodes: {'949999', '940018'}));
     expect(await IgnoredCodesService(db).codes(), {'949999', '940018'});
-    expect(await tracking.notQuotedCodes(), {'940018'}, reason: '只有账本里真有持仓的才会被算成「不取行情」');
-    final tracked = await tracking.trackedCodes();
-    expect(tracked.contains('940018'), isFalse, reason: '被忽略后不再取行情');
 
-    final list = await tracking.list();
-    final row = list.firstWhere((e) => e.code == '940018');
-    expect(row.isExcluded, isTrue);
-    expect(row.isHeld, isTrue, reason: '仍然是一条真实持仓，只是不取行情');
-    expect(list.last.code, '940018', reason: '被忽略的排到最后');
+    // 清单变动 → applyIgnoredChange 清理库里残留（忽略 = 导入时整行忽略、库里不留它的流水）
+    final res = await tracking.applyIgnoredChange(added: const {'940018'}, removed: const {});
+    expect(res.needRecalc, isFalse);
+    expect(res.purged.changed, isTrue);
+    expect(res.purged.codes, {'940018'});
+    expect(res.purged.trades, 1);
+    expect(res.purged.accounts, 1);
+    expect(res.purged.positions, 1);
+    expect(res.purged.accountDays, 1);
+    expect(res.purged.quotes, 1);
+    expect(res.purged.summary, contains('940018'));
 
-    // 账本照算：仍能算出 940018 的持仓行（它不参与 L4–L6，但流水是事实）
+    // 流水、账户、账本、指标/决策、行情、待重算任务全部清掉；品种目录保留
+    expect(await (db.select(db.factTrades)..where((t) => t.code.equals('940018'))).get(), isEmpty);
+    expect(await (db.select(db.dimAccounts)..where((t) => t.code.equals('940018'))).get(), isEmpty);
+    expect(await (db.select(db.factPositionDaily)..where((t) => t.accountId.equals(acc940018.id))).get(), isEmpty);
+    expect(await (db.select(db.factAccountDaily)..where((t) => t.accountId.equals(acc940018.id))).get(), isEmpty);
+    expect(await (db.select(db.factIndicatorDaily)..where((t) => t.code.equals('940018'))).get(), isEmpty);
+    expect(await (db.select(db.factDecisionDaily)..where((t) => t.code.equals('940018'))).get(), isEmpty);
+    expect(await (db.select(db.factQuoteRaw)..where((t) => t.code.equals('940018'))).get(), isEmpty);
+    expect(await (db.select(db.recalcQueue)..where((t) => t.scope.equals('940018'))).get(), isEmpty);
+    expect(await (db.select(db.dimInstruments)..where((t) => t.code.equals('940018'))).get(), hasLength(1),
+        reason: '品种目录保留（仍可作为自选手动添加）');
+
+    // 清理后不在追踪、不在「不取行情」清单（库里已经没有它）；目录里仍可手动添加
+    expect((await tracking.trackedCodes()).contains('940018'), isFalse);
+    expect(await tracking.notQuotedCodes(), isEmpty);
+    expect((await tracking.list()).any((e) => e.code == '940018'), isFalse);
+    expect((await tracking.addableCandidates()).any((e) => e.code == '940018'), isTrue);
+
+    // 全量重算也再算不出 940018 的持仓（库里没有它的流水）
     await CalcPipeline(db).run(full: true);
     final pos = await (db.select(db.factPositionDaily)..where((t) => t.date.equals(days[9]))).get();
-    expect(pos.where((p) => p.holdingQty == 10000).length, 1, reason: '940018 的持仓保留在账本里');
-    final dec = await (db.select(db.factDecisionDaily)..where((t) => t.code.equals('940018'))).get();
-    expect(dec, isEmpty, reason: '被忽略的标的没有决策');
+    expect(pos.where((p) => p.holdingQty == 10000), isEmpty);
 
-    // 手动添加优先：加进追踪池后即使还在忽略清单里也照常取行情
+    // 手动添加优先：加进追踪池后即使还在忽略清单里也照常要取行情（只是流水仍不导入）
     expect(await tracking.add(<String>['940018']), 1);
     expect(await tracking.trackedCodes(), contains('940018'), reason: '手动添加优先于忽略清单');
     expect(await tracking.notQuotedCodes(), isEmpty);
