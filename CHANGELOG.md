@@ -15,6 +15,13 @@
 - 测试：`core_calc` 新增 T+0 同日买卖 4 条（**45 passed**）；`app` 新增 syncAndCalc 刷流水 1 条、其余展开 1 条（**57 passed**）；`data` 脱敏示例快照随表更新（**164 passed / 3 skipped**）；三侧 analyze 0 issue。本地库副本对账/验证脚本 `tool/diag_trades.dart`、`diag_ledger_qty.dart`、`verify_ledger_qty.dart` 留在 `packages/data/tool/`（只读）。
 
 ### Added
+- **v1.0 Wave 4 完成：详情抽屉、今日成交直达流水、手工行编辑与撤销（2027-01-01，`.kiro/specs/v1.0-ux-craft` 23/33，任务 4.1–4.5，见 `docs/07` 第 24 节、DEC-015）**：不改表结构、不新增依赖、不改计算口径。
+  - 4.1 `PortfolioQueries.holdingDetail(code)`：一次返回 `HoldingRow` + 最近 10 笔流水 + 近 60 个持仓日成本线（单位成本 + 当日原始收盘价）+ 今日网格区间（参考买入价 = 收盘 ×（1+每跌）、参考卖出价 = 收盘 ×（1+每涨）、建底仓基准价取决策载荷 `basePositionPrice`；缺决策 / 缺阈值 / 缺收盘价分别说明原因）；`TradeLedgerQueries.recent` 增可选 `code` / `date` 参数（不传行为不变）。
+  - 4.2 新增 `app/lib/src/widgets/holding_detail_drawer.dart`：宽屏（≥720）右侧 420 抽屉 / 窄屏底部 sheet，`Esc` 关闭；五块 = 概览 / 最近 10 笔流水（在数据管理查看）/ 现价与成本线迷你图（缺行情只画成本线）/ 今日网格区间 / 动作（复制代码、去决策台看这只）；替换旧的 11 行 `AlertDialog`。
+  - 4.3 组合页「今日成交」可点（有成交时显示「查看流水 ›」）→ 数据管理流水区并预置「日期 + 来源」过滤（`AppController` 一次性 `TradeListFocus`，不新增页号）；数据管理显示「筛选：日期 · 代码」chip，点 ✕ 清空。
+  - 4.4 手工流水可编辑：`ImportService.updateManualTrade` 单事务原地更新（只允许手工来源，否则提示「改源文件后重新同步」）；`AppController.updateManualTrade` 失效 L2–L6 后增量重算；`ManualTradeDialog(initial:)` 编辑态（预填、存自身查重跳过）；流水表手工行「编辑 / 删除」，非手工行编辑禁用带提示。
+  - 4.5 「记一笔」保存后顶部提示 `showTopToast` 带「撤销」（8 秒窗口，撤销即删除本批这条并重算，超时消失记录保留）。
+  - 测试：`data` 新增 `holding_detail_test.dart` 5 条、`manual_trade_edit_test.dart` 4 条 → **187 passed / 3 skipped**；`app` 新增 `holding_drawer_test.dart` 4 条、`trade_focus_test.dart` 2 条、`manual_trade_edit_test.dart` 3 条 → **105 passed**；两侧 analyze 0 issue；`core_calc` 45 未改动；`check-spec.ps1` 23/33、0 错误 0 警告。
 - **v1.0 Wave 3 完成：组合页首屏 + 环形图 + 持仓表能力（2027-01-01，`.kiro/specs/v1.0-ux-craft` 18/33，任务 3.1–3.7，见 `docs/07` 第 23 节、DEC-014）**：不改表结构、不新增依赖、不改计算口径。
   - 3.1 `portfolio_page.dart` 改 `CustomScrollView`（下拉刷新保留）：头部（FreshnessBar → 结论句 → 下一步 → 更多指标 / 口径自检）→ `SliverPersistentHeader(pinned)` 粘性子导航（体检 / 分布 / 走势 / 今日 / 明细，ChoiceChip 当前段高亮，点击 `ensureVisible` 回退子导航高度滚动）→ 正文五段 `SectionHeader`（新增 `app/lib/src/widgets/section_header.dart`，`GlobalKey` 定位）。
   - 3.2 新增 `app/lib/src/widgets/portfolio_headline.dart`：`portfolioHeadlineText` 四句式（正常 / 无持仓 / 计算中 / 行情未同步）；`PortfolioHeadline` 结论句 + 口径行 + 4 张主数字卡（持仓总市值（场内）/ 今日盈亏 / 浮动盈亏 / 累计总收益，总市值卡带「较上一交易日」比较，缺失不猜）；其余 4 项（投入成本 / 已实现 + 分红 / 累计净投入 / 等效等权只数）收进「更多指标 ▾」。

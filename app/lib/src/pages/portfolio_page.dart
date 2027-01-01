@@ -18,6 +18,7 @@ import '../trade_colors.dart';
 import '../ui_settings.dart';
 import '../widgets/allocation_donut.dart';
 import '../widgets/freshness_bar.dart';
+import '../widgets/holding_detail_drawer.dart';
 import '../widgets/index_link_batch_dialog.dart';
 import '../widgets/index_link_dialog.dart';
 import '../widgets/line_chart.dart';
@@ -938,6 +939,32 @@ class _PortfolioPageState extends State<PortfolioPage> {
           ),
         );
 
+    final tradesBlock = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text('今日成交', style: tt.labelSmall?.copyWith(color: cs.onSurfaceVariant)),
+        Text(
+          ch.hasTrades ? '${ch.tradeCount} 笔 · ${fmtMoney(ch.tradeAmount)}' : '无成交（当天没有交易）',
+          style: tt.titleSmall,
+        ),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              ch.tradeSources.isEmpty ? '—' : '来源：${ch.tradeSources.join(' / ')}',
+              style: tt.labelSmall?.copyWith(color: cs.onSurfaceVariant),
+            ),
+            if (ch.hasTrades && ch.asOf != null) ...[
+              const SizedBox(width: 6),
+              Icon(Icons.chevron_right, size: 14, color: cs.primary),
+              Text('查看流水', style: tt.labelSmall?.copyWith(color: cs.primary)),
+            ],
+          ],
+        ),
+      ],
+    );
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -946,21 +973,15 @@ class _PortfolioPageState extends State<PortfolioPage> {
           spacing: 24,
           runSpacing: 12,
           children: [
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text('今日成交', style: tt.labelSmall?.copyWith(color: cs.onSurfaceVariant)),
-                Text(
-                  ch.hasTrades ? '${ch.tradeCount} 笔 · ${fmtMoney(ch.tradeAmount)}' : '无成交（当天没有交易）',
-                  style: tt.titleSmall,
-                ),
-                Text(
-                  ch.tradeSources.isEmpty ? '—' : '来源：${ch.tradeSources.join(' / ')}',
-                  style: tt.labelSmall?.copyWith(color: cs.onSurfaceVariant),
-                ),
-              ],
-            ),
+            if (ch.hasTrades && ch.asOf != null)
+              InkWell(
+                key: const Key('changes-trades-link'),
+                borderRadius: BorderRadius.circular(6),
+                onTap: () => _openTodayTrades(ch),
+                child: Padding(padding: const EdgeInsets.symmetric(vertical: 2), child: tradesBlock),
+              )
+            else
+              tradesBlock,
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
@@ -1372,47 +1393,37 @@ class _PortfolioPageState extends State<PortfolioPage> {
     );
   }
 
-  /// 单只持仓详情：把这只的账算清楚，走势与流水去复盘看板看。
+  /// 单只持仓详情（v1.0 需求 7.1–7.2）：右抽屉 / 窄屏 sheet，替换旧的 11 行 AlertDialog。
   Future<void> _showHolding(BuildContext context, HoldingRow h) async {
-    final tt = Theme.of(context).textTheme;
-    await showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('${h.code} ${h.name}'),
-        content: SizedBox(
-          width: 420,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              for (final line in [
-                ('类型', '${h.typeLabel}${h.indexName.isEmpty ? '（未绑定指数）' : '（指数 ${h.indexName}）'}'),
-                ('持仓数量', fmtQty(h.qty)),
-                ('成本价', fmtPrice(h.avgCost)),
-                ('现价', fmtPrice(h.price)),
-                ('投入成本', fmtMoney(h.investCost)),
-                ('持仓市值', fmtMoney(h.marketValue)),
-                ('组合权重', fmtPct(h.weight)),
-                ('浮动盈亏', '${fmtMoney(h.pnl)}（${fmtPct(h.pnlRate, signed: true)}）'),
-                ('今日涨跌', fmtPct(h.todayPct, signed: true)),
-                ('最近成交', fmtDate(h.lastTradeDate)),
-                ('涉及账户', '${h.accountCount} 个'),
-              ])
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    SizedBox(width: 84, child: Text(line.$1, style: tt.bodySmall)),
-                    Expanded(child: Text(line.$2, style: tt.bodySmall)),
-                  ],
-                ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('关闭')),
-        ],
-      ),
+    await showHoldingDetailDrawer(
+      context,
+      queries: c.portfolio,
+      row: h,
+      asOf: _view?.snapshot.asOf,
+      onOpenData: () {
+        c.openTradeList(code: h.code);
+        _go(NavPage.data);
+      },
+      onOpenDecision: () => _go(NavPage.dashboard),
     );
+  }
+
+  /// 组合页「今日成交」→ 数据管理流水区并预置「今日 + 来源」过滤（v1.0 需求 7.3）。
+  void _openTodayTrades(PortfolioChanges ch) {
+    final date = ch.asOf;
+    if (date == null || !ch.hasTrades) return;
+    TradeSource? src;
+    if (ch.tradeSources.length == 1) {
+      src = switch (ch.tradeSources.first) {
+        '手工录入' => TradeSource.manual,
+        'Excel 导入' => TradeSource.excel,
+        '交割单' => TradeSource.broker,
+        '历史迁移' => TradeSource.migrated,
+        _ => null,
+      };
+    }
+    c.openTradeList(date: date, source: src);
+    _go(NavPage.data);
   }
 
   Widget _numCell(String text, TextTheme tt, {Color? color}) => Text(

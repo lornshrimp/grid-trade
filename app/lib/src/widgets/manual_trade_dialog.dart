@@ -47,6 +47,7 @@ class ManualTradeDialog extends StatefulWidget {
     this.preset,
     this.initialCode,
     this.initialName,
+    this.initial,
   });
 
   final AppController controller;
@@ -57,6 +58,9 @@ class ManualTradeDialog extends StatefulWidget {
   /// 从数据管理带代码进入（可选）。
   final String? initialCode;
   final String? initialName;
+
+  /// 编辑态（v1.0 需求 7.4）：预填这条手工记录；非空时保存走 [AppController.updateManualTrade]。
+  final FactTrade? initial;
 
   @override
   State<ManualTradeDialog> createState() => _ManualTradeDialogState();
@@ -97,11 +101,41 @@ class _ManualTradeDialogState extends State<ManualTradeDialog> {
 
   bool get _qtyLocked => _cls == TradeClass.cashDividend || _cls == TradeClass.dividendTax;
 
+  bool get _editing => widget.initial != null;
+
   @override
   void initState() {
     super.initState();
     final p = widget.preset;
-    if (p != null) {
+    final init = widget.initial;
+    if (init != null) {
+      // 编辑态：按原记录预填（不覆盖用户改过的字段）。
+      _cls = TradeClass.values.firstWhere((c) => c.name == init.tradeClass, orElse: () => TradeClass.other);
+      _dateCtl.text = init.date;
+      _codeCtl.text = init.code;
+      _name = init.name ?? '';
+      _nameCode = init.code;
+      _dateEdited = true;
+      _holderTouched = true;
+      _channelTouched = true;
+      if (_qtyLocked) {
+        _qtyCtl.text = '0';
+      } else if (_cls == TradeClass.buy || _cls == TradeClass.sell) {
+        _qtyCtl.text = _numText(init.qty.abs());
+      } else {
+        _qtyCtl.text = _numText(init.qty);
+      }
+      if (init.price != null && init.price != 0) _priceCtl.text = _numText(init.price!);
+      if (init.amount != 0) {
+        _amountCtl.text = _numText(_cls == TradeClass.other ? init.amount : init.amount.abs());
+      }
+      if ((init.fee ?? 0) != 0) _feeCtl.text = _numText(init.fee!);
+      if ((init.stampTax ?? 0) != 0) _stampCtl.text = _numText(init.stampTax!);
+      if ((init.transferFee ?? 0) != 0) _transferCtl.text = _numText(init.transferFee!);
+      _holderCtl.text = init.holder ?? '';
+      _channelCtl.text = init.channel ?? '';
+      _remarkCtl.text = init.remark ?? '';
+    } else if (p != null) {
       _cls = p.kind == ActionKind.sell ? TradeClass.sell : TradeClass.buy;
       if (p.qty != null && p.qty! > 0) _qtyCtl.text = _numText(p.qty!);
       if (p.refPrice != null) _priceCtl.text = p.refPrice!.toStringAsFixed(3);
@@ -116,8 +150,8 @@ class _ManualTradeDialogState extends State<ManualTradeDialog> {
         _nameCode = code;
       }
     }
-    _dateCtl.text = _today();
-    _initDefaults();
+    _dateCtl.text = _editing ? _dateCtl.text : _today();
+    if (!_editing) _initDefaults();
   }
 
   @override
@@ -346,14 +380,17 @@ class _ManualTradeDialogState extends State<ManualTradeDialog> {
       );
       final isTrade = _cls == TradeClass.buy || _cls == TradeClass.sell;
 
-      // ① 语义查重：看起来已有一笔相同记录 → 可选「仍要新增」
-      final dups = await widget.controller.findDuplicateTrades(
+      // ① 语义查重：看起来已有一笔相同记录 → 可选「仍要新增」（编辑态排除被编辑的这一条自身）
+      final allDuplicates = await widget.controller.findDuplicateTrades(
         date: date,
         code: code,
         tradeClass: _cls,
         qty: signedQty,
         amount: signedAmount,
       );
+      final dups = widget.initial == null
+          ? allDuplicates
+          : allDuplicates.where((d) => d.trade.id != widget.initial!.id).toList();
       if (!mounted) return;
       if (dups.isNotEmpty) {
         final desc = dups.take(3).map((d) => d.describe).join('；');
@@ -417,7 +454,7 @@ class _ManualTradeDialogState extends State<ManualTradeDialog> {
       }
 
       if (!mounted) return;
-      final result = await widget.controller.addManualTrade(ManualTradeInput(
+      final input = ManualTradeInput(
         date: date,
         code: code,
         name: name,
@@ -431,7 +468,10 @@ class _ManualTradeDialogState extends State<ManualTradeDialog> {
         holder: _holderCtl.text.trim(),
         channel: _channelCtl.text.trim(),
         remark: _remarkCtl.text.trim(),
-      ));
+      );
+      final result = widget.initial == null
+          ? await widget.controller.addManualTrade(input)
+          : await widget.controller.updateManualTrade(widget.initial!.id, input);
       if (!mounted) return;
       if (result.recorded) {
         Navigator.of(context).pop(result);
@@ -516,7 +556,7 @@ class _ManualTradeDialogState extends State<ManualTradeDialog> {
     final name = _currentName;
 
     return AlertDialog(
-      title: Text(widget.preset != null ? '记一笔：已按此单成交' : '记一笔'),
+      title: Text(_editing ? '编辑手工记录' : (widget.preset != null ? '记一笔：已按此单成交' : '记一笔')),
       content: SizedBox(
         width: 640,
         child: SingleChildScrollView(
@@ -525,9 +565,11 @@ class _ManualTradeDialogState extends State<ManualTradeDialog> {
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(
-                widget.preset != null
-                    ? '已带入决策的方向、数量与参考价；按实际成交修改后保存，保存后自动重算。'
-                    : '记一笔真实成交（或股息、红利税、送转股）；保存后自动重算。只记真实发生的流水，不会自动下单。',
+                _editing
+                    ? '修改的是这条手工录入的流水（来源不变）；保存后自动重算账本与决策。'
+                    : (widget.preset != null
+                        ? '已带入决策的方向、数量与参考价；按实际成交修改后保存，保存后自动重算。'
+                        : '记一笔真实成交（或股息、红利税、送转股）；保存后自动重算。只记真实发生的流水，不会自动下单。'),
                 style: tt.bodySmall,
               ),
               const SizedBox(height: 12),
@@ -558,7 +600,7 @@ class _ManualTradeDialogState extends State<ManualTradeDialog> {
                         border: OutlineInputBorder(),
                       ),
                       items: [
-                        for (final c in kManualTradeClassOptions)
+                        for (final c in [...kManualTradeClassOptions, if (!kManualTradeClassOptions.contains(_cls)) _cls])
                           DropdownMenuItem(value: c, child: Text(manualClassLabel(c))),
                       ],
                       onChanged: (v) {

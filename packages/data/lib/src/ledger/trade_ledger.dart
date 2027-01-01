@@ -83,10 +83,16 @@ class TradeLedgerQueries {
   final AppDatabase db;
 
   /// 最近的流水（按日期倒序，同日按写入顺序倒序）；[source] 非空时只返回该来源。
-  Future<List<TradeRowView>> recent({TradeSource? source, int limit = 200}) async {
-    final all = await (db.select(db.factTrades)
-          ..orderBy([(t) => OrderingTerm.desc(t.date), (t) => OrderingTerm.desc(t.id)]))
-        .get();
+  /// [code]（v1.0 需求 7.2）非空时只返回该代码（去空格转大写）的流水；
+  /// [date]（v1.0 需求 7.3 组合页「今日成交」直达）非空时只返回该日期的流水。
+  Future<List<TradeRowView>> recent({TradeSource? source, String? code, String? date, int limit = 200}) async {
+    final c = code?.trim().toUpperCase();
+    final d = date?.trim();
+    final q = db.select(db.factTrades)
+      ..orderBy([(t) => OrderingTerm.desc(t.date), (t) => OrderingTerm.desc(t.id)]);
+    if (c != null && c.isNotEmpty) q.where((t) => t.code.equals(c));
+    if (d != null && d.isNotEmpty) q.where((t) => t.date.equals(d));
+    final all = await q.get();
     final out = <TradeRowView>[];
     for (final t in all) {
       final v = TradeRowView(t);

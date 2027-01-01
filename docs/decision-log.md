@@ -242,3 +242,20 @@
 - 当前决定：默认按建议执行（`portfolio_page.dart` 单 `SliverToBoxAdapter(Column)`、`_onDonutSelect`、`kHoldingsPageSize = 200`）。
 - 状态：默认采用（待评估）
 - 影响范围与修改点：`app/lib/src/pages/portfolio_page.dart`、`app/lib/src/widgets/allocation_donut.dart`（新）、`app/lib/src/widgets/portfolio_headline.dart`（新）、`app/lib/src/widgets/section_header.dart`（新）、`docs/07` §23。
+
+
+## DEC-015 手工行编辑复用同一弹窗（跳过自身查重）、「撤销」用顶部提示动作按钮、抽屉数据一步到位
+
+- 日期：2027-01-01
+- 阶段：技术（实施 Wave 4：4.1–4.5 时拍板）
+- 来源：`v1.0-ux-craft` 任务 4.1 / 4.3 / 4.4 / 4.5
+- 需要决定什么：① 手工行「编辑」怎么实现；② 「记一笔」后的「撤销」用什么承载；③ 组合页详情抽屉的数据从哪来、组合页到数据管理的过滤怎么传。
+- 为什么需要拍板：都影响界面交互与接口形状，但不涉及计算口径与表结构。
+- 备选方案：
+  - ① A. 复用 `ManualTradeDialog` 加 `initial:` 编辑态，保存走 `AppController.updateManualTrade`（失效 L2–L6 后增量重算），编辑态语义查重排除被编辑行自身；B. 另做一套只改金额 / 备注的简化弹窗 → 两套表单、两种校验，易漂移。
+  - ② A. 扩展现有 `showTopToast`（可选 `actionLabel/onAction`，带动作停留 8 秒，Key `toast-action`），不引入 SnackBar（Wave 1 已立「app/lib 无 SnackBar(」规则）；B. 撤销队列（多条可依次撤销）→ 自用场景一次只记一笔，过度设计。
+  - ③ A. 抽屉数据由 `PortfolioQueries.holdingDetail(code)` 一次查出（持仓行 + 最近 10 笔流水 + 近 60 日成本线 + 今日网格区间：参考买入价 = 收盘 ×（1+每跌）、参考卖出价 = 收盘 ×（1+每涨）、建底仓基准价取决策载荷 `basePositionPrice`）；组合页 → 数据管理用控制器上的一次性 `TradeListFocus`（日期 / 来源 / 代码，不新增页号，`recent` 增可选 `date/code`）；B. 抽屉自己多次查 + 组合页直接传裸参数给 DataPage 构造器（页面切换时构造器无法带参）。
+- 我的建议（默认执行）：① A、② A、③ A。
+- 当前决定：默认按建议执行。
+- 状态：默认采用（待评估）
+- 影响范围与修改点：`packages/data/lib/src/portfolio/portfolio_queries.dart`（`HoldingDetail` / `HoldingCostPoint` / `HoldingGridRange` / `holdingDetail`）、`packages/data/lib/src/ledger/trade_ledger.dart`（`recent(code:, date:)`）、`packages/data/lib/src/import_service.dart`（`updateManualTrade`、`ImportSummary.tradeId`）、`app/lib/src/widgets/holding_detail_drawer.dart`（新）、`app/lib/src/widgets/top_toast.dart`、`app/lib/src/widgets/manual_trade_dialog.dart`、`app/lib/src/app_controller.dart`（`updateManualTrade`、`TradeListFocus`）、`app/lib/src/pages/{portfolio_page,data_page}.dart`、`docs/07` §24。

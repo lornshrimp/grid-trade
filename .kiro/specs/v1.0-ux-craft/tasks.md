@@ -1,7 +1,7 @@
 # v1.0 体验收口（ux-craft）— 任务（tasks）
 
-> 状态：**进行中（18/33）**，Wave 1 已完成；Wave 2 已完成（2.1 新鲜度查询、2.2 FreshnessBar、2.3 SyncMenuButton、2.4 分段进度、2.5 取消语义、2.6 收据与最近动作）；Wave 3 已完成（3.1 粘性子导航、3.2 结论句与主数字、3.3 下一步与去重、3.4 环形图、3.5 表头排序、3.6 列显隐、3.7 组合筛选与表尾合计）；下一步 Wave 4（4.1 起）。前置：`v0.9-portfolio-cockpit`（14/14）、`v0.9.1-health-deepening`（10/10）。
-> 方案来源：`docs/ux-review-v1.0.md`（18 项 UX3-01…18）；设计见同目录 `design.md`；待拍板见 `docs/decision-log.md` DEC-008…DEC-012。
+> 状态：**进行中（23/33）**，Wave 1 已完成；Wave 2 已完成（2.1 新鲜度查询、2.2 FreshnessBar、2.3 SyncMenuButton、2.4 分段进度、2.5 取消语义、2.6 收据与最近动作）；Wave 3 已完成（3.1 粘性子导航、3.2 结论句与主数字、3.3 下一步与去重、3.4 环形图、3.5 表头排序、3.6 列显隐、3.7 组合筛选与表尾合计）；Wave 4 已完成（4.1 holdingDetail、4.2 详情抽屉、4.3 今日成交直达流水、4.4 手工行编辑、4.5 记一笔撤销）；下一步 Wave 5（5.1 起）。前置：`v0.9-portfolio-cockpit`（14/14）、`v0.9.1-health-deepening`（10/10）。
+> 方案来源：`docs/ux-review-v1.0.md`（18 项 UX3-01…18）；设计见同目录 `design.md`；待拍板见 `docs/decision-log.md` DEC-008…DEC-012、已采用默认 DEC-013…DEC-015。
 > 进度核对：`pwsh -NoProfile -File <kiro-project-manager>/scripts/check-spec.ps1 -SpecDir .kiro/specs/v1.0-ux-craft`
 
 ## Wave 1：语义色与反馈底座（需求 1、8.2、8.5）
@@ -63,16 +63,21 @@
 
 ## Wave 4：详情抽屉与流水直达（需求 7）
 
-- [ ] 4.1 `PortfolioQueries.holdingDetail(code)`：一次返回 `HoldingRow` + 最近 10 笔流水 + 近 60 日成本线 + 今日阈值（`fact_threshold_daily`，缺失时给原因）；`TradeLedgerQueries.recent` 增可选 `code` 参数（不动既有调用）；`holding_detail_test.dart`
+- [x] 4.1 `PortfolioQueries.holdingDetail(code)`：一次返回 `HoldingRow` + 最近 10 笔流水 + 近 60 日成本线 + 今日阈值（`fact_threshold_daily`，缺失时给原因）；`TradeLedgerQueries.recent` 增可选 `code` 参数（不动既有调用）；`holding_detail_test.dart`
   _Requirements: 7.2_
-- [ ] 4.2 新增 `app/lib/src/widgets/holding_detail_drawer.dart`（宽屏右抽屉 420 / 窄屏 sheet，五块内容 + 两个跳转 + `Esc` 关闭），替换 `portfolio_page` 的 11 行 `AlertDialog`；`holding_drawer_test.dart`
+  _注（2027-01-01 实施）：`portfolio_queries.dart` 新增 `HoldingDetail{asOf,row,recentTrades,costLine,gridRange}` / `HoldingCostPoint{date,cost,price}` / `HoldingGridRange{date,close,downStep,upStep,buyPrice,sellPrice,buildBasePrice,missingReason}`；`holdingDetail(code,{asOf})` 复用 `_loadBase(date, light:true)` 找持仓行（不在持仓返回 null），流水走 `TradeLedgerQueries.recent(code:, limit:10)`（`recent` 另加可选 `date` 参数供 4.3 用）；成本线：`fact_position_daily JOIN dim_accounts` 近 60 个 `holding_qty>0` 交易日 `SUM(invest_cost)/SUM(holding_qty)` + 当日 `fact_quote_adj.raw_close`；网格区间：该只最近一条 `fact_decision_daily`（`down_step/up_step/payload_json.basePositionPrice`）+ 同日 `fact_threshold_daily` 存在性 + 同日 `raw_close` → `buyPrice = close×(1+down_step)`、`sellPrice = close×(1+up_step)`；缺决策 / 缺阈值 / 缺收盘价分别给中文 `missingReason`。测试 `packages/data/test/holding_detail_test.dart` 5 条。_
+- [x] 4.2 新增 `app/lib/src/widgets/holding_detail_drawer.dart`（宽屏右抽屉 420 / 窄屏 sheet，五块内容 + 两个跳转 + `Esc` 关闭），替换 `portfolio_page` 的 11 行 `AlertDialog`；`holding_drawer_test.dart`
   _Requirements: 7.1, 7.2_
-- [ ] 4.3 组合页「今日成交」可点击 → 跳数据管理流水区并预置「今日 + 来源」过滤（带过滤参数的页内跳转契约，不新增页号）
+  _注（2027-01-01 实施）：`showHoldingDetailDrawer(context, queries:, row:, asOf:, onOpenData:, onOpenDecision:)`：宽度 ≥720 用 `showGeneralDialog` 右对齐 `Material` 420 宽（Key `holding-drawer`），<720 用 `showModalBottomSheet`（88% 高，不出现 `holding-drawer` key）；组件 `HoldingDetailDrawer`（`Focus(autofocus)` 捕获 Esc 关闭）。五块 Key：`drawer-overview`（数量 / 成本价 / 现价 / 市值 / 权重 / 浮盈亏 / 今日涨跌 / 账户数，涨跌用 `context.trade`）、`drawer-trades`（最近 10 笔 + 「在数据管理查看」Key `drawer-open-data`，先 pop 再 `c.openTradeList(code:)` + 切到 `NavPage.data`）、`drawer-price-chart`（`LineChart` 原始收盘价 vs 单位成本虚线；缺行情只画成本线并说明）、`drawer-grid-range`（参考买入价 / 卖出价 / 建底仓基准价 + 收盘 / 每跌 / 每涨，缺失显示原因）、`drawer-actions`（复制代码 Key `drawer-copy-code` + `showTopToast`、去决策台 Key `drawer-open-decision` → `NavPage.dashboard`、关闭）。`portfolio_page._showHolding` 改为调用它。测试 `app/test/holding_drawer_test.dart` 4 条。_
+- [x] 4.3 组合页「今日成交」可点击 → 跳数据管理流水区并预置「今日 + 来源」过滤（带过滤参数的页内跳转契约，不新增页号）
   _Requirements: 7.3_
-- [ ] 4.4 `ImportService.updateManualTrade(id, draft)`（单事务更新 + 失效 L2–L6 + 入队重算）+ `ManualTradeDialog` 编辑态；非手工来源行编辑按钮禁用并给「改源文件后重新同步」说明；`manual_trade_edit_test.dart`
+  _注（2027-01-01 实施）：`AppController` 新增 `TradeListFocus{date,source,code}` + `pendingTradeFocus` / `openTradeList(...)` / `takeTradeFocus()`（一次性消费，不新增页号）；组合页「今日成交」块包 `InkWell`（Key `changes-trades-link`，有成交时显示「查看流水 ›」），`_openTodayTrades` 取 `changes.asOf` 与（仅单一来源时）映射后的 `TradeSource` → `openTradeList` + `_go(NavPage.data)`；`DataPage` 在 `initState` 与 `_onController` 调 `_applyPendingFocus()` 设 `_tradeFilter/_tradeDate/_tradeCode`，`_load` 把 `date/code` 传给 `ledger.recent`，过滤生效时显示 `InputChip`「筛选：日期 · 代码」（Key `trade-focus-chip`，✕ 清空回到全部）。测试 `app/test/trade_focus_test.dart` 2 条。_
+- [x] 4.4 `ImportService.updateManualTrade(id, draft)`（单事务更新 + 失效 L2–L6 + 入队重算）+ `ManualTradeDialog` 编辑态；非手工来源行编辑按钮禁用并给「改源文件后重新同步」说明；`manual_trade_edit_test.dart`
   _Requirements: 7.4_
-- [ ] 4.5 「记一笔」保存后 8 秒内 `showTopToast` 提供「撤销」（撤销即删本批这条并重算，超时失效）
+  _注（2027-01-01 实施）：`ImportService.updateManualTrade(id, input)` 校验存在 + `tradeSourceOf(importBatch)==manual`（否则 `StateError('只能编辑手工录入的流水；其他来源请改源文件后重新同步')`），单事务补齐 `dim_accounts`/`dim_instruments` 并原地 `UPDATE fact_trades`（不改 `import_batch`/`dedup_key`），返回 `(code, oldCode)`；失效与重算沿用 `addManualTrade` 同一模式在控制器完成：`AppController.updateManualTrade(id, input)` → `tracking.invalidateLedgerAndCalc()` + `_runJob('calc')`（清 L2–L6 并重建，`recalc_queue` 由管线自行记录）；`ImportSummary` 增 `tradeId`、`ManualTradeResult` 增 `tradeId`；`ManualTradeDialog(initial:)` 编辑态（标题「编辑手工记录」、预填原值、跳过与自身的语义查重、下拉兼容非预设类别、保存走 `updateManualTrade`）；`DataPage._tradesTable` 操作列：手工行 `trade-edit-<id>` + `trade-delete-<id>`，非手工行只读禁用按钮 `trade-edit-readonly-<id>` 包 `Tooltip('只增不删：来源行请改源文件后重新同步')`。测试 `packages/data/test/manual_trade_edit_test.dart` 4 条 + `app/test/manual_trade_edit_test.dart` 前 2 条。_
+- [x] 4.5 「记一笔」保存后 8 秒内 `showTopToast` 提供「撤销」（撤销即删本批这条并重算，超时失效）
   _Requirements: 7.5_
+  _注（2027-01-01 实施）：`showTopToast` 增可选 `actionLabel/onAction/actionDuration`（带动作时停留 8 秒、按钮 Key `toast-action`，不带动作仍 2.6 秒；带动作时外层解除 `IgnorePointer`），不引入 SnackBar；`DataPage._recordManual` 成功后若 `recorded && !messageIsError && tradeId != null` → `showTopToast(..., actionLabel: '撤销', onAction: _undoManual(id))`；`_undoManual` 调 `deleteManualTrade(id)`（删除 + 重算）并提示结果；超时则提示自动消失、记录保留。测试 `app/test/manual_trade_edit_test.dart` 第 3 条。_
 
 ## Wave 5：导航收敛、可达性与文案（需求 4、8.1/8.3/8.4、9）
 

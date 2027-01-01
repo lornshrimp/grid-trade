@@ -68,6 +68,27 @@ class AppController extends ChangeNotifier {
   /// 最近一次任务的收据（状态条消息可展开成它）。
   JobReceipt? lastReceipt;
 
+  // ---------------------------------------------------------------------------
+  // 页内跳转契约（v1.0 需求 7.3）：组合页「今日成交」→ 数据管理流水区并预置过滤。
+  // 不新增页号：只设置一次性待消费的过滤参数，DataPage 监听 controller 取走后清空。
+  // ---------------------------------------------------------------------------
+
+  /// 待数据管理页消费的流水过滤（null = 无）。
+  TradeListFocus? pendingTradeFocus;
+
+  /// 请求数据管理页流水区按 [date] / [source] / [code] 预置过滤（调用方随后切页到数据管理）。
+  void openTradeList({String? date, TradeSource? source, String? code}) {
+    pendingTradeFocus = TradeListFocus(date: date, source: source, code: code);
+    notifyListeners();
+  }
+
+  /// 取走待消费的流水过滤（取走即清空，只生效一次）。
+  TradeListFocus? takeTradeFocus() {
+    final f = pendingTradeFocus;
+    pendingTradeFocus = null;
+    return f;
+  }
+
   /// 读上次落盘的最近动作（`ops.recent`）。
   Future<void> loadRecentJobs() async {
     try {
@@ -1170,10 +1191,46 @@ class AppController extends ChangeNotifier {
         code: code,
         name: input.name,
         tracked: await isTracked(code),
+        tradeId: s.tradeId,
       );
       return msg;
     });
     return out ?? ManualTradeResult(ok: false, recorded: false, message: message ?? '正在执行其他任务，未记账', code: code, name: input.name);
+  }
+
+  /// 编辑一条手工录入的流水并重算（v1.0 需求 7.4）：单事务更新 → 失效 L2–L6 → 增量重算。
+  /// 非手工来源的行由 [ImportService.updateManualTrade] 抛 [StateError]（提示改源文件后重新同步）。
+  Future<ManualTradeResult> updateManualTrade(int id, ManualTradeInput input) async {
+    final code = input.code.trim().toUpperCase();
+    ManualTradeResult? out;
+    await _run('修改手工记录并重算（约 1 分钟）…', () async {
+      final s = await ImportService(db).updateManualTrade(id, input);
+      await tracking.invalidateLedgerAndCalc();
+      final String latest;
+      final int heldCount;
+      try {
+        await _runJob('calc');
+        latest = (await queries.latestDecisionDate()) ?? '—';
+        heldCount = (await tracking.heldQuantities()).length;
+      } catch (e) {
+        final msg = '已保存修改（${input.tradeClass.label} ${s.code} ${input.date}），但重算失败：${redactErrorMessage(e)}。'
+            '修改已保留，请到「数据管理 → 数据体检」查看后点「增量计算」重试';
+        out = ManualTradeResult(ok: true, recorded: true, message: msg, code: code, name: input.name, tradeId: id);
+        throw msg;
+      }
+      final msg = '已保存修改并重算：持仓 $heldCount 只、决策更新到 $latest。';
+      out = ManualTradeResult(
+        ok: true,
+        recorded: true,
+        message: msg,
+        code: code,
+        name: input.name,
+        tracked: await isTracked(code),
+        tradeId: id,
+      );
+      return msg;
+    });
+    return out ?? ManualTradeResult(ok: false, recorded: false, message: message ?? '正在执行其他任务，未保存', code: code, name: input.name);
   }
 
   /// 删除一条手工录入的流水并重算（只影响账本与后续决策；不触碰 Excel 导入 / 历史迁移的流水）。
@@ -1563,6 +1620,7 @@ class ManualTradeResult {
     this.code = '',
     this.name = '',
     this.tracked = false,
+    this.tradeId,
   });
 
   /// 流程本身是否成功（true = 记录已入库；重算失败也仍为 true，只是 message 里说明失败原因）。
@@ -1578,4 +1636,16 @@ class ManualTradeResult {
 
   /// 记账后该标的是否在追踪范围（false 时调用方可追问「加入追踪」）。
   final bool tracked;
+
+  /// 写入 / 更新的 `fact_trades.id`（「记一笔」保存后 8 秒内「撤销」用）。
+  final int? tradeId;
+}
+
+/// 组合页 → 数据管理流水区的一次性过滤参数（v1.0 需求 7.3）：日期 / 来源 / 代码，任意项可为空。
+class TradeListFocus {
+  const TradeListFocus({this.date, this.source, this.code});
+
+  final String? date;
+  final TradeSource? source;
+  final String? code;
 }

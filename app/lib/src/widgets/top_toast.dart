@@ -1,20 +1,33 @@
 // 就近反馈提示：在窗口顶部居中短暂显示一条消息（UX-13）。
 // 原来的反馈只出现在窗口最底部的全局状态条，距按钮/操作点太远，长页面里尤其容易被漏看。
+//
+// v1.0 需求 7.5：支持可选动作按钮（如「记一笔」保存后 8 秒内「撤销」）。
 
 import 'package:material_ui/material_ui.dart';
 
-/// 在 root overlay 顶部显示一条 2.6 秒后自动消失的提示。
+/// 在 root overlay 顶部显示一条提示。
 ///
 /// - 不抢占焦点、不遮挡底部状态条；
 /// - [isError] 为 true 时用错误色，便于区分成功/失败；
+/// - [actionLabel] + [onAction]：带一个可点动作（如「撤销」），点击后收起提示并调用 [onAction]；
+///   带动作时默认停留 [actionDuration]（8 秒），不带动作时 [duration] 默认 2.6 秒；
 /// - 找不到 Overlay（例如纯测试环境）时静默返回，调用方无需判断。
-void showTopToast(BuildContext context, String text, {bool isError = false}) {
+void showTopToast(
+  BuildContext context,
+  String text, {
+  bool isError = false,
+  String? actionLabel,
+  VoidCallback? onAction,
+  Duration duration = const Duration(milliseconds: 2600),
+  Duration actionDuration = const Duration(seconds: 8),
+}) {
   if (text.trim().isEmpty) return;
   final overlay = Overlay.maybeOf(context, rootOverlay: true);
   if (overlay == null) return;
   final cs = Theme.of(context).colorScheme;
   final bg = isError ? cs.errorContainer : cs.inverseSurface;
   final fg = isError ? cs.onErrorContainer : cs.onInverseSurface;
+  final hasAction = actionLabel != null && onAction != null;
 
   late OverlayEntry entry;
   var removed = false;
@@ -34,13 +47,14 @@ void showTopToast(BuildContext context, String text, {bool isError = false}) {
       left: 24,
       right: 24,
       child: IgnorePointer(
+        ignoring: !hasAction,
         child: Center(
           child: Material(
             color: bg,
             elevation: 6,
             borderRadius: BorderRadius.circular(20),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -54,6 +68,24 @@ void showTopToast(BuildContext context, String text, {bool isError = false}) {
                       style: TextStyle(fontSize: 12.5, color: fg),
                     ),
                   ),
+                  if (hasAction) ...[
+                    const SizedBox(width: 8),
+                    TextButton(
+                      key: const Key('toast-action'),
+                      style: TextButton.styleFrom(
+                        foregroundColor: cs.inversePrimary,
+                        visualDensity: VisualDensity.compact,
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        minimumSize: const Size(0, 28),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      onPressed: () {
+                        remove();
+                        onAction();
+                      },
+                      child: Text(actionLabel),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -63,5 +95,5 @@ void showTopToast(BuildContext context, String text, {bool isError = false}) {
     ),
   );
   overlay.insert(entry);
-  Future<void>.delayed(const Duration(milliseconds: 2600)).then((_) => remove());
+  Future<void>.delayed(hasAction ? actionDuration : duration).then((_) => remove());
 }

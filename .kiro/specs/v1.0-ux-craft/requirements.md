@@ -1,6 +1,6 @@
 # v1.0 体验收口（ux-craft）— 需求（requirements）
 
-> 状态：**进行中（18/33，Wave 1 / Wave 2 / Wave 3 已完成：1.1–1.5、2.1–2.6、3.1–3.7；下一步 Wave 4）**（6 个 Wave，见 `tasks.md`）。方案来源：`docs/ux-review-v1.0.md`（第三轮体验评审，18 项问题 UX3-01…18），设计见 `design.md`，取舍留档见 `docs/decision-log.md` DEC-008…DEC-014。
+> 状态：**进行中（23/33，Wave 1 / Wave 2 / Wave 3 / Wave 4 已完成：1.1–1.5、2.1–2.6、3.1–3.7、4.1–4.5；下一步 Wave 5）**（6 个 Wave，见 `tasks.md`）。方案来源：`docs/ux-review-v1.0.md`（第三轮体验评审，18 项问题 UX3-01…18），设计见 `design.md`，取舍留档见 `docs/decision-log.md` DEC-008…DEC-015。
 > 前置：`v0.9-portfolio-cockpit`（14/14）、`v0.9.1-health-deepening`（10/10）、账本口径 `v2-t0-3`（DEC-006 补正）。
 > 定位：功能已定型，本 spec 只做「每天用着顺不顺」：不新增业务能力、不改计算口径、不改表结构（schemaVersion 仍 3）。
 > 与相邻 spec 的关系：`v0.9.2-分类与目标` 仍待拍板（`docs/decision-log.md` DEC-002），本 spec 不占用其编号、不含赛道标签与目标占比。

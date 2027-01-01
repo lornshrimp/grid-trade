@@ -98,6 +98,11 @@ class _DataPageState extends State<DataPage> {
   TradeSource? _tradeFilter;
   int _tradeTotal = 0;
 
+  /// 组合页「今日成交 / 在数据管理查看」带过来的预置过滤（v1.0 需求 7.3；一次性）。
+  String? _tradeDate;
+  String? _tradeCode;
+  bool get _hasTradeFocus => _tradeDate != null || _tradeCode != null;
+
   @override
   void initState() {
     super.initState();
@@ -119,6 +124,7 @@ class _DataPageState extends State<DataPage> {
       if (v != null && v.isNotEmpty && _valApiToken.text.isEmpty && mounted) _valApiToken.text = v;
     }).catchError((_) {});
     widget.controller.addListener(_onController);
+    _applyPendingFocus();
     _reload();
   }
 
@@ -152,6 +158,26 @@ class _DataPageState extends State<DataPage> {
 
   void _onController() {
     if (!mounted || widget.controller.busy) return;
+    _applyPendingFocus();
+    _reload();
+  }
+
+  /// 取走组合页留下的一次性过滤（日期 + 来源 + 代码）。
+  void _applyPendingFocus() {
+    final f = widget.controller.takeTradeFocus();
+    if (f == null) return;
+    _tradeFilter = f.source;
+    _tradeDate = f.date;
+    _tradeCode = f.code;
+  }
+
+  /// 清掉「来自组合页」的日期 / 代码预置过滤（来源 chip 回到「全部」）。
+  void _clearTradeFocus() {
+    setState(() {
+      _tradeFilter = null;
+      _tradeDate = null;
+      _tradeCode = null;
+    });
     _reload();
   }
 
@@ -188,7 +214,12 @@ class _DataPageState extends State<DataPage> {
     final names = await q.valuationIndexNames();
     final backups = await widget.controller.listBackups();
     // v0.7：交易流水列表（来源派生 / 筛选计数）与已保存的列映射（「管理已保存的对应关系」）
-    final trades = await widget.controller.ledger.recent(source: _tradeFilter, limit: 200);
+    final trades = await widget.controller.ledger.recent(
+      source: _tradeFilter,
+      date: _tradeDate,
+      code: _tradeCode,
+      limit: 200,
+    );
     final tradeCounts = await widget.controller.ledger.sourceCounts();
     final savedMappings = await widget.controller.listSavedMappings();
     _tradeTotal = tradeCounts.values.fold<int>(0, (a, b) => a + b);
@@ -292,6 +323,7 @@ class _DataPageState extends State<DataPage> {
   // ---------------------------------------------------------------------------
 
   /// 「记一笔」：打开与决策明细共用的 ManualTradeDialog；保存成功后顶部提示并刷新列表。
+  /// 保存成功且知道写入行 id 时，顶部提示带 8 秒「撤销」（v1.0 需求 7.5）。
   Future<void> _recordManual({String? code, String? name}) async {
     if (widget.controller.busy) return;
     final res = await showDialog<ManualTradeResult>(
@@ -299,11 +331,42 @@ class _DataPageState extends State<DataPage> {
       builder: (_) => ManualTradeDialog(controller: widget.controller, initialCode: code, initialName: name),
     );
     if (!mounted || res == null) return;
-    _toast(res.message, isError: widget.controller.messageIsError);
+    final isErr = widget.controller.messageIsError;
+    if (res.recorded && !isErr && res.tradeId != null) {
+      final id = res.tradeId!;
+      showTopToast(context, res.message, actionLabel: '撤销', onAction: () => _undoManual(id));
+    } else {
+      _toast(res.message, isError: isErr);
+    }
     _reload();
-    if (res.recorded && !res.tracked && !widget.controller.messageIsError) {
+    if (res.recorded && !res.tracked && !isErr) {
       await _offerTrack(res);
     }
+  }
+
+  /// 「记一笔」保存后 8 秒内「撤销」：删掉这一条并重算。
+  Future<void> _undoManual(int id) async {
+    if (!mounted || widget.controller.busy) return;
+    await widget.controller.deleteManualTrade(id);
+    if (!mounted) return;
+    _toast(widget.controller.message ?? '', isError: widget.controller.messageIsError);
+    _reload();
+  }
+
+  /// 编辑一条手工录入的流水（v1.0 需求 7.4）：同一弹窗的编辑态；非手工来源只读。
+  Future<void> _editManual(TradeRowView row) async {
+    if (widget.controller.busy) return;
+    if (!row.deletable) {
+      _toast('只增不删：来源行请改源文件后重新同步', isError: true);
+      return;
+    }
+    final res = await showDialog<ManualTradeResult>(
+      context: context,
+      builder: (_) => ManualTradeDialog(controller: widget.controller, initial: row.trade),
+    );
+    if (!mounted || res == null) return;
+    _toast(res.message, isError: widget.controller.messageIsError);
+    _reload();
   }
 
   /// 非持仓类流水（股息 / 卖空等）记到了不在追踪范围的标的：提供「加入追踪」后续入口。
@@ -952,18 +1015,30 @@ class _DataPageState extends State<DataPage> {
                               selected: _tradeFilter == opt.$1,
                               onSelected: busy ? null : (_) => _setTradeFilter(opt.$1),
                             ),
+                          if (_hasTradeFocus)
+                            InputChip(
+                              key: const Key('trade-focus-chip'),
+                              avatar: const Icon(Icons.filter_alt_outlined, size: 16),
+                              label: Text(
+                                '筛选：${[?_tradeDate, ?_tradeCode].join(' · ')}',
+                                style: const TextStyle(fontSize: 12),
+                              ),
+                              onDeleted: busy ? null : _clearTradeFocus,
+                            ),
                         ],
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        '「记一笔」= 在应用里手工记一笔买入 / 卖出 / 股息 / 送转股等，保存后自动重算并用顶部提示结果；手工录入的行可以删除纠错（会二次确认并重算）。'
-                        'Excel 导入 / 历史迁移的流水不在这里改：请修改源文件后重新导入，或用备份恢复。金额为资金视角（买入为负 = 付出，卖出为正 = 收到）。',
+                        '「记一笔」= 在应用里手工记一笔买入 / 卖出 / 股息 / 送转股等，保存后自动重算并用顶部提示结果；手工录入的行可以编辑或删除纠错（保存后 8 秒内顶部提示还能「撤销」，都会重算）。'
+                        'Excel 导入 / 交割单 / 历史迁移的流水不在这里改：请修改源文件后重新同步，或用备份恢复。金额为资金视角（买入为负 = 付出，卖出为正 = 收到）。',
                         style: Theme.of(context).textTheme.bodySmall,
                       ),
                       const SizedBox(height: 8),
                       if (data.trades.isEmpty)
                         Text(
-                          _tradeFilter == null ? '暂无交易流水（可导入 Excel 或点「记一笔」）' : '该来源下暂无交易流水',
+                          _hasTradeFocus
+                              ? '当前筛选（日期 / 代码）下暂无交易流水'
+                              : (_tradeFilter == null ? '暂无交易流水（可导入 Excel 或点「记一笔」）' : '该来源下暂无交易流水'),
                           style: Theme.of(context).textTheme.bodySmall,
                         )
                       else
@@ -1577,12 +1652,32 @@ class _DataPageState extends State<DataPage> {
                   style: TextStyle(fontSize: 12, color: r.deletable ? cs.primary : null, fontWeight: r.deletable ? FontWeight.w600 : null),
                 )),
                 DataCell(r.deletable
-                    ? TextButton.icon(
-                        onPressed: busy ? null : () => _deleteManual(r),
-                        icon: const Icon(Icons.delete_outline, size: 16),
-                        label: const Text('删除'),
+                    ? Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          TextButton.icon(
+                            key: Key('trade-edit-${r.trade.id}'),
+                            onPressed: busy ? null : () => _editManual(r),
+                            icon: const Icon(Icons.edit_outlined, size: 16),
+                            label: const Text('编辑'),
+                          ),
+                          TextButton.icon(
+                            key: Key('trade-delete-${r.trade.id}'),
+                            onPressed: busy ? null : () => _deleteManual(r),
+                            icon: const Icon(Icons.delete_outline, size: 16),
+                            label: const Text('删除'),
+                          ),
+                        ],
                       )
-                    : const Text('—')),
+                    : Tooltip(
+                        message: '只增不删：来源行请改源文件后重新同步',
+                        child: TextButton.icon(
+                          key: Key('trade-edit-readonly-${r.trade.id}'),
+                          onPressed: null,
+                          icon: const Icon(Icons.edit_outlined, size: 16),
+                          label: const Text('编辑'),
+                        ),
+                      )),
               ],
             ),
         ],

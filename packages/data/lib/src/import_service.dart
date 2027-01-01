@@ -27,6 +27,7 @@ class ImportSummary {
     this.manualDuplicates = 0,
     this.manualDuplicateHints = const [],
     this.semanticDuplicates = 0,
+    this.tradeId,
   });
 
   final String batchId;
@@ -34,6 +35,9 @@ class ImportSummary {
   final int inserted;
   final int skipped;
   final String finishedAt;
+
+  /// 手工记账写入的 `fact_trades.id`（v1.0 需求 7.5：「撤销」需要知道删哪一条）；其他导入为 null。
+  final int? tradeId;
 
   /// 本次导入中被判定为「与手工记录语义相同」而跳过的行数（v0.7 反向查重）。
   final int manualDuplicates;
@@ -288,8 +292,10 @@ class ImportService {
     );
     final qtyText = qty == 0 ? '' : ' 数量 ${qty.abs() == qty.abs().roundToDouble() ? qty.abs().toStringAsFixed(0) : qty.abs()}';
     final message = '${cls.label} $code $date$qtyText';
+    int? tradeId;
     await db.transaction(() async {
       await _insertTradeRow(draft, batchId: batchId, sourceRow: null);
+      tradeId = (await (db.select(db.factTrades)..where((t) => t.dedupKey.equals(batchId))).getSingleOrNull())?.id;
       await db.into(db.importBatches).insert(
             ImportBatchesCompanion.insert(
               id: batchId,
@@ -312,6 +318,7 @@ class ImportService {
       inserted: 1,
       skipped: 0,
       finishedAt: _now(),
+      tradeId: tradeId,
     );
   }
 
@@ -334,6 +341,64 @@ class ImportService {
       for (final t in rows)
         if (_sameTrade(t.qty, qty, t.amount, amount)) DuplicateTrade(t),
     ];
+  }
+
+  /// 编辑一条手工录入的流水（v1.0 需求 7.4）：单事务更新 `fact_trades`（含维度补齐）。
+  ///
+  /// 只允许编辑手工来源（`manual-` 批次）；Excel / 交割单 / 历史迁移的记录抛 [StateError]
+  /// （应改源文件后重新同步）。返回改动后的代码与原代码（失效 L2–L6、入队重算由调用方负责，
+  /// 与 [addManualTrade] 同一模式）。
+  Future<({String code, String oldCode})> updateManualTrade(int id, ManualTradeInput input) async {
+    final row = await (db.select(db.factTrades)..where((t) => t.id.equals(id))).getSingleOrNull();
+    if (row == null) throw StateError('这条流水不存在（可能已被删除）');
+    if (tradeSourceOf(row.importBatch) != TradeSource.manual) {
+      throw StateError('只能编辑手工录入的流水；其他来源请改源文件后重新同步');
+    }
+    final code = input.code.trim().toUpperCase();
+    final date = input.date.trim();
+    final cls = input.tradeClass;
+    final qty = manualTradeQty(cls, input.qty);
+    final amount = manualTradeAmount(
+      tradeClass: cls,
+      qty: input.qty,
+      price: input.price,
+      amount: input.amount,
+      fee: input.fee,
+      stampTax: input.stampTax,
+      transferFee: input.transferFee,
+    );
+    final name = input.name.trim();
+    final holder = input.holder.trim();
+    final channel = input.channel.trim();
+    final remark = input.remark.trim();
+    await db.transaction(() async {
+      await db.into(db.dimAccounts).insert(
+            DimAccountsCompanion.insert(holder: holder, channel: channel, code: code),
+            mode: InsertMode.insertOrIgnore,
+          );
+      await db.into(db.dimInstruments).insert(
+            DimInstrumentsCompanion.insert(code: code, name: Value(name.isEmpty ? null : name)),
+            mode: InsertMode.insertOrIgnore,
+          );
+      await (db.update(db.factTrades)..where((t) => t.id.equals(id))).write(
+        FactTradesCompanion(
+          date: Value(date),
+          code: Value(code),
+          name: Value(name.isEmpty ? null : name),
+          holder: Value(holder.isEmpty ? null : holder),
+          channel: Value(channel.isEmpty ? null : channel),
+          qty: Value(qty),
+          price: Value(input.price.abs()),
+          amount: Value(amount),
+          fee: Value(input.fee.abs()),
+          stampTax: Value(input.stampTax.abs()),
+          transferFee: Value(input.transferFee.abs()),
+          tradeClass: Value(cls.name),
+          remark: Value(remark.isEmpty ? null : remark),
+        ),
+      );
+    });
+    return (code: code, oldCode: row.code);
   }
 
   /// 删除一条手工录入的流水：连同它的 kind='manual' 批次登记一起删（保持手工批次与手工记录一一对应）。

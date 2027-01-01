@@ -18,7 +18,8 @@ import 'package:core_calc/core_calc.dart' show computeUndervalueRatio;
 import 'package:drift/drift.dart';
 
 import '../database.dart';
-import '../ledger/trade_ledger.dart' show tradeSourceLabel, tradeSourceOf;
+import '../ledger/trade_ledger.dart'
+    show TradeLedgerQueries, TradeRowView, tradeSourceLabel, tradeSourceOf;
 import 'freshness.dart';
 import 'pnl_audit.dart';
 
@@ -315,6 +316,78 @@ class HoldingRow {
     if (way.isNotEmpty && way != '场内' && way != '指数') return '$type/$way';
     return type.isEmpty ? way : type;
   }
+}
+
+/// 成本线 / 现价迷你图的一个点（v1.0 需求 7.2）。
+class HoldingCostPoint {
+  const HoldingCostPoint({required this.date, required this.cost, required this.price});
+
+  final String date;
+
+  /// 单位成本 = 投入成本 ÷ 持仓数量；数量为 0 时为 null。
+  final double? cost;
+
+  /// 当日原始收盘价（不复权，与持仓成本同口径）；缺行情为 null。
+  final double? price;
+}
+
+/// 单只持仓的「今日网格区间」（参考买卖价与建底仓基准价；缺数据时给 [missingReason]）。
+class HoldingGridRange {
+  const HoldingGridRange({
+    this.date,
+    this.close,
+    this.downStep,
+    this.upStep,
+    this.buyPrice,
+    this.sellPrice,
+    this.buildBasePrice,
+    this.missingReason,
+  });
+
+  /// 决策日（该只最近一条决策的日期）。
+  final String? date;
+
+  /// 决策日收盘价（原始价）。
+  final double? close;
+
+  /// 每跌（负数）/ 每涨（正数）比例。
+  final double? downStep;
+  final double? upStep;
+
+  /// 参考买入价 = 收盘价 × (1 + 每跌)；参考卖出价 = 收盘价 × (1 + 每涨)。
+  final double? buyPrice;
+  final double? sellPrice;
+
+  /// 建底仓基准价（决策载荷 basePositionPrice）。
+  final double? buildBasePrice;
+
+  /// 没有网格数据时的原因（写给用户看的一句话）。
+  final String? missingReason;
+
+  bool get hasData => date != null;
+}
+
+/// 单只持仓详情（v1.0 需求 7.2）：一次查询返回抽屉所需的全部数据。
+class HoldingDetail {
+  const HoldingDetail({
+    required this.asOf,
+    required this.row,
+    required this.recentTrades,
+    required this.costLine,
+    required this.gridRange,
+  });
+
+  final String asOf;
+  final HoldingRow row;
+
+  /// 最近 10 笔流水（日期倒序）。
+  final List<TradeRowView> recentTrades;
+
+  /// 近 60 个有持仓交易日的成本线（日期升序，附当日原始收盘价）。
+  final List<HoldingCostPoint> costLine;
+
+  /// 今日网格区间。
+  final HoldingGridRange gridRange;
 }
 
 class TypeAllocation {
@@ -789,6 +862,135 @@ class PortfolioQueries {
     final history = await _history(date, rules.historyStart);
     final health = _health(base, history, await _decisionCounts(date), rules);
     return _changes(base, health, rules);
+  }
+
+  // ────────── 单只详情（v1.0 需求 7.2） ──────────
+
+  /// 单只持仓详情：持仓行 + 最近 10 笔流水 + 近 60 日成本线 + 今日网格区间。
+  ///
+  /// 一次查询返回抽屉所需全部数据；[code] 在当日没有持仓（`holding_qty > 0`）时返回 null。
+  Future<HoldingDetail?> holdingDetail(String code, {String? asOf}) async {
+    final c = code.trim().toUpperCase();
+    final date = asOf ?? await latestPositionDate();
+    if (date == null) return null;
+    final base = await _loadBase(date, light: true);
+    HoldingRow? row;
+    for (final h in base.holdings) {
+      if (h.code == c) {
+        row = h;
+        break;
+      }
+    }
+    if (row == null) return null;
+    final recent = await TradeLedgerQueries(db).recent(code: c, limit: 10);
+    final costLine = await _costLine(c, date);
+    final grid = await _gridRange(c);
+    return HoldingDetail(
+      asOf: date,
+      row: row,
+      recentTrades: recent,
+      costLine: costLine,
+      gridRange: grid,
+    );
+  }
+
+  /// 近 60 个有持仓交易日的单位成本（投入成本 ÷ 持仓数量，跨账户汇总）与当日原始收盘价。
+  Future<List<HoldingCostPoint>> _costLine(String code, String asOf) async {
+    final rows = await db.customSelect(
+      '''SELECT p.date AS date, SUM(p.invest_cost) AS cost, SUM(p.holding_qty) AS qty
+         FROM fact_position_daily p JOIN dim_accounts a ON a.id = p.account_id
+         WHERE a.code = ? AND p.date <= ? AND p.holding_qty > 0
+         GROUP BY p.date ORDER BY p.date DESC LIMIT 60''',
+      variables: [Variable<String>(code), Variable<String>(asOf)],
+      readsFrom: {db.factPositionDaily, db.dimAccounts},
+    ).get();
+    if (rows.isEmpty) return const [];
+    final byDate = <String, ({double cost, double qty})>{
+      for (final r in rows)
+        r.read<String>('date'): (cost: _d(r.data['cost']), qty: _d(r.data['qty'])),
+    };
+    final dates = byDate.keys.toList()..sort();
+    final q = await db.customSelect(
+      'SELECT date, raw_close AS c FROM fact_quote_adj WHERE code = ? AND date >= ? AND date <= ?',
+      variables: [Variable<String>(code), Variable<String>(dates.first), Variable<String>(dates.last)],
+      readsFrom: {db.factQuoteAdj},
+    ).get();
+    final prices = <String, double>{};
+    for (final r in q) {
+      final v = _dn(r.data['c']);
+      if (v != null && v > 0) prices[r.read<String>('date')] = v;
+    }
+    return [
+      for (final d in dates)
+        HoldingCostPoint(
+          date: d,
+          cost: byDate[d]!.qty.abs() < 1e-9 ? null : byDate[d]!.cost / byDate[d]!.qty,
+          price: prices[d],
+        ),
+    ];
+  }
+
+  /// 该只最近一条决策的日期、每涨 / 每跌与收盘价 → 参考买入价 / 卖出价 / 建底仓基准价。
+  /// 缺决策 / 缺阈值 / 缺收盘价时给 [HoldingGridRange.missingReason]。
+  Future<HoldingGridRange> _gridRange(String code) async {
+    final decRows = await db.customSelect(
+      'SELECT date, up_step, down_step, payload_json FROM fact_decision_daily '
+      'WHERE code = ? ORDER BY date DESC LIMIT 1',
+      variables: [Variable<String>(code)],
+      readsFrom: {db.factDecisionDaily},
+    ).get();
+    if (decRows.isEmpty) {
+      return const HoldingGridRange(missingReason: '该只还没有决策数据（不在追踪范围，或还没点「同步行情并计算」）');
+    }
+    final dec = decRows.first;
+    final date = dec.read<String>('date');
+    final thrRows = await db.customSelect(
+      'SELECT code FROM fact_threshold_daily WHERE code = ? AND date = ?',
+      variables: [Variable<String>(code), Variable<String>(date)],
+      readsFrom: {db.factThresholdDaily},
+    ).get();
+    if (thrRows.isEmpty) {
+      return HoldingGridRange(date: date, missingReason: '该只 $date 没有阈值数据（可能不在追踪范围）');
+    }
+    final qRows = await db.customSelect(
+      'SELECT raw_close AS c FROM fact_quote_adj WHERE code = ? AND date = ?',
+      variables: [Variable<String>(code), Variable<String>(date)],
+      readsFrom: {db.factQuoteAdj},
+    ).get();
+    final closeRaw = qRows.isEmpty ? null : _dn(qRows.first.data['c']);
+    final close = (closeRaw != null && closeRaw > 0) ? closeRaw : null;
+    final down = _dn(dec.data['down_step']);
+    final up = _dn(dec.data['up_step']);
+    final basePrice = _payloadNum(dec.data['payload_json'] as String?, 'basePositionPrice');
+    if (close == null) {
+      return HoldingGridRange(
+        date: date,
+        downStep: down,
+        upStep: up,
+        buildBasePrice: basePrice,
+        missingReason: '该只 $date 缺收盘价，算不出参考买入价 / 卖出价',
+      );
+    }
+    return HoldingGridRange(
+      date: date,
+      close: close,
+      downStep: down,
+      upStep: up,
+      buyPrice: down == null ? null : close * (1 + down),
+      sellPrice: up == null ? null : close * (1 + up),
+      buildBasePrice: basePrice,
+    );
+  }
+
+  static double? _payloadNum(String? raw, String key) {
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final j = jsonDecode(raw);
+      if (j is Map && j[key] is num) return (j[key] as num).toDouble();
+    } catch (_) {
+      // 载荷坏了就当没有
+    }
+    return null;
   }
 
   // ────────── 口径自检（v0.9.1） ──────────
