@@ -1,8 +1,9 @@
 // 「更多」页（v1.0 Wave 5，需求 4.3）：一级导航从 9 个收敛到 6 个后，
-// 低频入口都放这里 —— 建议版本 / 回测 / 帮助 / 关于 四张卡片 + 设置区（字号 / 涨跌配色 / 数据目录）。
+// 低频入口都放这里 —— 历史网格 / 回测 / 帮助 / 关于 四张卡片 + 设置区（字号 / 涨跌配色 / 数据目录）。
 //
 // 这些页面此前挂在侧栏第 7、8、9 项，一次都点不到的居多；合成「更多」后侧栏只留 6 项，
 // 但功能一个没少（卡片 push 原页面），并且把「设置」从「关于页里翻」提到一级可见。
+// v1.0.3：「建议版本」改名为「历史网格」（采纳动作已挪到「决策 → 明细 → 采纳当前网格」，这里只看历史）。
 
 import 'dart:io';
 
@@ -16,8 +17,8 @@ import '../ui_settings.dart';
 import '../widgets/top_toast.dart';
 import 'about_page.dart';
 import 'backtest_page.dart';
+import 'grid_history_page.dart';
 import 'help_page.dart';
-import 'suggestions_page.dart';
 
 class MorePage extends StatefulWidget {
   const MorePage({super.key, required this.controller, this.dbPath});
@@ -53,11 +54,11 @@ class _MorePageState extends State<MorePage> {
           Text('工具', style: tt.titleMedium),
           const SizedBox(height: 8),
           _entry(
-            key: const Key('more-suggestions'),
+            key: const Key('more-grid-history'),
             icon: Icons.history_outlined,
-            title: '建议版本',
-            subtitle: '看历史参数版本，把某版设为当前',
-            onTap: () => _push(SuggestionsPage(controller: widget.controller)),
+            title: '历史网格',
+            subtitle: '已采纳的网格版本（「需调整」的对比基准）',
+            onTap: () => _push(GridHistoryPage(controller: widget.controller)),
           ),
           _entry(
             key: const Key('more-backtest'),

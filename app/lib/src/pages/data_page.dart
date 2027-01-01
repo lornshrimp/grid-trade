@@ -418,7 +418,7 @@ class _DataPageState extends State<DataPage> {
           width: 440,
           child: Text(
             '将删除：${t.date}  ${t.code}  ${_classLabelOf(t.tradeClass)}  数量 ${fmtQty(t.qty)}  金额 ${fmtMoney(t.amount)}。\n\n'
-            '删除后会重算账本：持仓数量、持仓收益率与后续的加仓 / 减仓决策都可能随之改变；已生成的正式建议版本不会自动改写（如需更新请到「建议版本」重新生成）。\n'
+            '删除后会重算账本：持仓数量、持仓收益率与后续的加仓 / 减仓决策都可能随之改变；已采纳的历史网格不会自动改写（如需更新请到「决策 → 明细」点「采纳当前网格」）。\n'
             '删除后无法恢复（除非恢复之前的数据库备份）。',
           ),
         ),
@@ -1507,7 +1507,7 @@ class _DataPageState extends State<DataPage> {
         'fact_decision_daily' => 'L6 决策',
         'dim_instruments' => '品种维度',
         'dim_calendar' => '交易日历',
-        'suggestion_versions' => '建议版本',
+        'suggestion_versions' => '历史网格',
         'suggestion_items' => '建议明细',
         _ => t,
       };

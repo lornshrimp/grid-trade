@@ -14,6 +14,7 @@ import 'package:drift/drift.dart';
 import '../database.dart';
 import '../job_cancel.dart';
 import '../market/market_models.dart' show kQuoteHistoryStart;
+import 'grid_history.dart';
 import 'tracking_service.dart';
 
 /// 计算进度回调：label 为当前阶段说明，progress 为 0..1 的总体进度（未知时为 null）。
@@ -552,8 +553,8 @@ class CalcPipeline {
     );
     final decision = cc.DecisionEngine(params: params, mode: mode, thresholds: thresholds, histories: histories);
 
-    // 上期网格（历史建议版本）→ 按生效日取最近一条
-    final gridHistory = await _loadGridHistory();
+    // 上期网格（历史网格 = 已采纳 / 迁移版本）→ 按生效日取最近一条
+    final gridHistory = await loadGridHistory(db);
 
     final wmDec = (full || ledgerFull || (effScope?.fullDownstream ?? false))
         ? null
@@ -591,7 +592,7 @@ class CalcPipeline {
           d,
           i,
           investAmount: investAmounts[ins.investIdx],
-          lastGrid: _gridAsOf(gridHistory[ins.investIdx], d),
+          lastGrid: gridAsOf(gridHistory[ins.investIdx], d),
         );
         fromDate ??= d;
         thrOut.add(_thresholdCompanion(ins, advice, d));
@@ -820,50 +821,6 @@ class CalcPipeline {
     }
     store.seal();
     return store;
-  }
-
-  /// 历史网格建议（migrated / adopted 版本）→ 每品种按生效日升序的 (effectiveDate, GridRecord)。
-  Future<Map<String, List<({String date, cc.GridRecord rec})>>> _loadGridHistory() async {
-    final out = <String, List<({String date, cc.GridRecord rec})>>{};
-    final versions = await (db.select(db.suggestionVersions)
-          ..where((t) => t.status.equals('adopted') | t.status.equals('migrated')))
-        .get();
-    if (versions.isEmpty) return out;
-    final verById = {for (final v in versions) v.id: v};
-    final items = await db.select(db.suggestionItems).get();
-    for (final it in items) {
-      final v = verById[it.versionId];
-      if (v == null) continue;
-      if (it.buyOrderQty == null && it.sellOrderQty == null) continue;
-      out.putIfAbsent(it.code, () => []).add((
-            date: v.effectiveDate,
-            rec: cc.GridRecord(
-              buyQty: it.buyOrderQty ?? 0,
-              sellQty: it.sellOrderQty ?? 0,
-              upRatio: it.upStep ?? 0,
-              downRatio: it.downStep ?? 0,
-            ),
-          ));
-    }
-    for (final list in out.values) {
-      list.sort((a, b) => a.date.compareTo(b.date));
-    }
-    return out;
-  }
-
-  static cc.GridRecord? _gridAsOf(List<({String date, cc.GridRecord rec})>? list, String date) {
-    if (list == null || list.isEmpty) return null;
-    var lo = 0, hi = list.length - 1, ans = -1;
-    while (lo <= hi) {
-      final mid = (lo + hi) >> 1;
-      if (list[mid].date.compareTo(date) <= 0) {
-        ans = mid;
-        lo = mid + 1;
-      } else {
-        hi = mid - 1;
-      }
-    }
-    return ans < 0 ? null : list[ans].rec;
   }
 
   static FactThresholdDailyCompanion _thresholdCompanion(cc.InstrumentInfo ins, cc.InstrumentAdvice a, String d) {

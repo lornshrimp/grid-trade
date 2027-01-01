@@ -197,7 +197,7 @@ class _ParamsPageState extends State<ParamsPage> {
                     const SizedBox(height: 6),
                     Text(
                       _advanced
-                          ? '高级模式：全部参数都在这里。改之前先看一眼单位；保存后按新参数自动重算，已采纳的建议版本仍保留用于对比。'
+                          ? '高级模式：全部参数都在这里。改之前先看一眼单位；保存后按新参数自动重算，已采纳的历史网格仍保留用于「需调整」对比。'
                           : '简单模式：只列最影响结果的 5 项，其余保持系统默认（保存不会动到高级参数）。不知道选什么就用默认值。',
                       style: tt.bodySmall,
                     ),

@@ -7,6 +7,7 @@ export 'src/backup/backup_service.dart';
 export 'src/brief/brief_queries.dart';
 export 'src/calc/calc_pipeline.dart';
 export 'src/calc/calc_queries.dart';
+export 'src/calc/grid_history.dart';
 export 'src/calc/instrument_catalog.dart';
 export 'src/calc/ignored_codes.dart';
 export 'src/calc/suggestion_service.dart';

@@ -5,7 +5,7 @@
 //
 // v1.0 Wave 5：一级导航从 9 个收敛到 6 个（需求 4.1）。原来的
 // 「决策台 + 盘后简报」合成一个「决策」页（页内 Tab），
-// 「建议版本 / 回测 / 帮助 / 关于」收进「更多」页（页内卡片 push 子页）。
+// 「历史网格 / 回测 / 帮助 / 关于」收进「更多」页（页内卡片 push 子页）。
 // 旧常量（dashboard / brief / suggestions / backtest / help）已删除，改名后 analyze 兜底。
 
 import 'package:material_ui/material_ui.dart';

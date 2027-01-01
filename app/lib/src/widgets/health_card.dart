@@ -115,7 +115,7 @@ class _HealthCardState extends State<HealthCard> {
           children: [
             Text('将按顺序执行：${steps.map((s) => s.label).join(' → ')}。', style: Theme.of(ctx).textTheme.bodyMedium),
             const SizedBox(height: 8),
-            Text('影响面（只补充/重算本地数据，不改参数、不改已采纳的建议版本）：', style: Theme.of(ctx).textTheme.bodySmall),
+            Text('影响面（只补充/重算本地数据，不改参数、不改已采纳的历史网格）：', style: Theme.of(ctx).textTheme.bodySmall),
             for (final i in r.issues)
               Padding(
                 padding: const EdgeInsets.only(top: 2),

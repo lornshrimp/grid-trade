@@ -1547,20 +1547,22 @@ class AppController extends ChangeNotifier {
       });
 
   // ---------------------------------------------------------------------------
-  // 建议版本
+  // 历史网格（决策台「采纳当前网格」）
   // ---------------------------------------------------------------------------
 
-  Future<void> generateSuggestion({String? note}) => _run('生成建议版本…', () async {
+  /// 决策台「采纳当前网格」：把 [date] 的决策结果直接存为已采纳的历史网格版本，并立刻刷新
+  /// 「需调整（adjust_flag）」——与刚采纳的网格一致的标的马上不再标「需调整」，以后的「需调整」
+  /// 也只标与最近一个已采纳版本不同的标的。结果摘要见 [message]。
+  Future<void> adoptCurrentGrid({required String date, String? note}) => _run('采纳当前网格…', () async {
         final n = (note ?? '').trim();
-        final rep = await suggestions.generate(note: n.isEmpty ? null : n);
-        final prev = rep.previousVersionId == null ? '无上期版本' : '较上期 v${rep.previousVersionId}（${rep.previousDate}）';
-        return '已生成草稿版本 v${rep.versionId}（生效日 ${rep.effectiveDate}），$prev：'
-            '新增 ${rep.added}、变化 ${rep.changed}、移除 ${rep.removed}、不变 ${rep.unchanged}';
-      });
-
-  Future<void> adoptSuggestion(int versionId) => _run('采纳建议版本…', () async {
-        await suggestions.adopt(versionId);
-        return '已采纳版本 v$versionId（status=adopted），后续计算的「调整网格」将以它为对比基准';
+        final rep = await suggestions.adoptDecision(date: date, note: n.isEmpty ? null : n);
+        final prev =
+            rep.previousVersionId == null ? '首期历史网格' : '较上一版 v${rep.previousVersionId}（${rep.previousDate}）';
+        final verb = rep.replacedExisting ? '已更新同日采纳版本' : '已采纳为历史网格';
+        final cleared = rep.adjustCleared > 0 ? '；${rep.adjustCleared} 只与它一致、不再标「需调整」' : '';
+        return '$verb v${rep.versionId}（生效日 ${rep.effectiveDate}），$prev：'
+            '新增 ${rep.added}、变化 ${rep.changed}、移除 ${rep.removed}、不变 ${rep.unchanged}'
+            '$cleared。之后「需调整」只标与它不同的标的。';
       });
 
   // ---------------------------------------------------------------------------
@@ -1574,7 +1576,7 @@ class AppController extends ChangeNotifier {
         if (!res.changed) return '参数未变化，无需重算。';
         final recalc = await _runParamsRecalc();
         return '参数已保存（v${res.version}），指标 / 阈值 / 决策三层已自动重算。$recalc。'
-            '已采纳的建议版本仍作为对比基准；如需固化新建议，请到「建议版本」生成新版本。';
+            '已采纳的历史网格仍作为「需调整」的对比基准；如需固化新网格，请到「决策 → 明细」点「采纳当前网格」。';
       });
 
   Future<void> resetParams() => _run('恢复默认参数并重算（L4–L6）…', () async {

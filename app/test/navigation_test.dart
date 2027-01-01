@@ -161,7 +161,7 @@ void main() {
     await tester.tap(find.descendant(of: find.byType(NavigationRail), matching: find.text('更多')));
     await _settle(tester);
 
-    for (final k in ['more-suggestions', 'more-backtest', 'more-help', 'more-about']) {
+    for (final k in ['more-grid-history', 'more-backtest', 'more-help', 'more-about']) {
       expect(find.byKey(Key(k)), findsOneWidget, reason: '$k 卡片应在「更多」页');
     }
     expect(find.byKey(const Key('text-scale-toggle')), findsOneWidget);

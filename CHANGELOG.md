@@ -4,6 +4,13 @@
 
 ## [Unreleased]
 
+### Changed
+- **v1.0.3「决策 → 采纳 → 历史网格」闭环（2027-01-01，见 `docs/07` §26.8、DEC-025 / DEC-026）**：不改表结构（`schemaVersion` 仍 3）、不新增依赖、不改计算口径。
+  - **决策 → 明细新增「采纳当前网格」**（`Key('decision-adopt-grid')`）：看完建议、照着调好之后直接在决策页标记已采纳 —— 确认弹窗选备注、生效日取当前所选交易日（所选日非最新时红字提醒）；同一天重复采纳原地更新同一版本（不新增），同日旧草稿一并清理；结果 toast 给出与上一版相比的新增/变化/移除/不变与「N 只与它一致、不再标『需调整』」。
+  - **「建议版本」改名「历史网格」**（`GridHistoryPage`，删除 `suggestions_page.dart`）：去掉生成草稿卡片与采纳按钮，只作历史查看（版本列表 / 明细 / 与上期差异筛选 / 导出 / 空态引导回决策页采纳）；默认选最新版本；旧草稿标「草稿（未采纳）」并注明不参与「需调整」对比。「更多」页入口改为「历史网格」（`Key('more-grid-history')`）。`AppController.generateSuggestion / adoptSuggestion` 删除，改为 `adoptCurrentGrid(date:, note:)`。
+  - **「需调整」= 与最近一个已采纳 / 迁移历史网格对比**：新增 `packages/data/lib/src/calc/grid_history.dart`（`loadGridHistory / gridAsOf`，`CalcPipeline` 改调它）；`SuggestionService.adoptedAsOf(date)` 取生效日不晚于当期的最近一个 adopted / migrated 版本；`adoptDecision` 事务后立刻用同一份历史网格 + `DecisionEngine.adjustFlag` 重算 `date >= 生效日` 的 `adjust_flag`（并改写 `payload_json.adjustFlag`）——与下次重算同口径，采纳当日一致的标的马上不再标「需调整」。决策页提示改为「对比基准：历史网格 vN（生效日 X）……」，详情弹窗「数字明细」新增「对比基准」（与 vN 一致 / 每涨 a→b、买入量 x→y / 尚未采纳任何历史网格），两枚标签加 `Tooltip`。
+  - **测试**：`data` 新增 `adopt_decision_test` 3 例（**202 passed / 3 skipped**）；`app` 新增 1 例并更新 `navigation_test` 键名（**129 passed**）；`data` `dart analyze lib test` 与 `app` `flutter analyze` 均 0 issue。
+
 ### Fixed
 - **v1.0.2（人工试用 5 条修复）：数据体检两处误报、决策明细补建底仓三档表、标签不再叠、启动自动同步扩到日历+行情+计算、回测页可返回且配色统一（2027-01-01，见 `docs/07` §26.7、DEC-021～DEC-024）**：不改表结构（`schemaVersion` 仍为 3）、不新增依赖、不改计算口径。
   - **数据体检两处误报（DEC-021）**：①「近 7 天有同步失败」改为只看「未恢复」的失败 —— 同一 `(kind, target)` 之后有成功记录即视为已恢复；行情类（`quote` / `qfq_refresh`）失败且该代码已不在同步范围（追踪标的 ∪ 绑定指数，如被列入「忽略的证券代码」的 940018）也不再计入；未恢复的仍报 warn。②「交易日历需补齐到今天」不再拿 `日历最新 < 今天` 判（`dim_calendar` 只存交易日，周末与节假日停在上一个交易日是正常状态）；新增 `lastSettledBoundary(now)`（最近一个已收盘工作日的 15:30，周六日回退周五），只有在该时点之后还没成功同步过交易日历才提示「X 收盘后还没校验过交易日历」，同步过即通过（休市日同步回来日历不变也算校验过）。

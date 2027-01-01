@@ -141,4 +141,51 @@ void main() {
     // 追踪口径已经是过滤后的 1 只（持仓 1 · 手动 0）
     expect(find.textContaining('追踪 1 只'), findsWidgets);
   });
+
+  testWidgets('决策 → 明细「采纳当前网格」：采纳后成为历史网格，当日「需调整」立刻消失，详情写出对比基准', (tester) async {
+    final c = await _pump(tester);
+
+    // 采纳前：还没有历史网格 → 标「需调整」，并有引导提示
+    expect(find.text('需调整'), findsOneWidget);
+    expect(find.textContaining('还没有历史网格'), findsOneWidget);
+
+    // 点「采纳当前网格」→ 确认弹窗（生效日 + 备注）
+    await tester.tap(find.byKey(const Key('decision-adopt-grid')));
+    await _settle(tester);
+    expect(find.text('采纳当前网格'), findsWidgets);
+    expect(find.textContaining('生效日：2026-12-25'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('adopt-grid-note')), '按建议调完');
+    await tester.tap(find.byKey(const Key('adopt-grid-confirm')));
+    await _settle(tester);
+
+    // 数据层：生成已采纳版本；决策行 adjust_flag 由 1 → 0
+    final vs = await c.suggestions.versions();
+    expect(vs.length, 1);
+    expect(vs.first.status, 'adopted');
+    expect(vs.first.effectiveDate, '2026-12-25');
+    expect(vs.first.note, '按建议调完');
+    final dec = await _decisionRow(c);
+    expect(dec.adjustFlag, isFalse, reason: '与刚采纳的网格一致 → 不再需调整');
+
+    // 界面：刷新后「需调整」标签消失，「建底仓」还在；提示改为对比基准
+    expect(find.text('需调整'), findsNothing);
+    expect(find.text('建底仓'), findsOneWidget);
+    expect(find.textContaining('对比基准：历史网格 v1（生效日 2026-12-25）'), findsOneWidget);
+
+    // 点开行详情：数字明细里「对比基准」写明与 v1 一致
+    final cell = find.descendant(of: find.byType(DataTable).first, matching: find.text('甲股'));
+    await tester.ensureVisible(cell);
+    await tester.pump(const Duration(milliseconds: 80));
+    await tester.tap(cell);
+    await _settle(tester);
+    await tester.tap(find.text('数字明细（阈值与中间值）'));
+    await _settle(tester);
+    expect(find.text('对比基准'), findsOneWidget);
+    expect(find.text('与历史网格 v1（2026-12-25）一致'), findsOneWidget);
+  });
+}
+
+Future<FactDecisionDailyData> _decisionRow(AppController c) async {
+  final rows = await c.db.select(c.db.factDecisionDaily).get();
+  return rows.firstWhere((r) => r.code == '600001');
 }

@@ -403,3 +403,34 @@
 - 当前决定：默认按建议执行。
 - 状态：默认采用（待评估）
 - 影响范围与修改点：`app/lib/src/pages/backtest_page.dart`、`app/test/backtest_page_test.dart`（`home` 改法、首例加窗口尺寸、新增 1 例返回入口）。
+## DEC-025 「生成建议版本 + 采纳」从「建议版本」挪到「决策 → 明细」的「采纳当前网格」；「建议版本」改名「历史网格」只看历史
+
+- 日期：2027-01-01
+- 阶段：产品 / 体验（v1.0.3 人工试用反馈）
+- 来源：用户「生成建议版本和采纳按钮我觉得是不是放在『决策』选项卡里更合适，『建议版本』功能作为历史网格查看的地方？」「既然我已经在『决策』里查看了你给我的调整网格建议，我为什么不直接在调整完之后标记为已采纳的版本呢？」「或者你直接把『建议版本』这个名字修改为『历史网格』？」
+- 需要决定什么：采纳动作放哪、生效日怎么定、同日重复采纳怎么办、旧页叫什么、旧的两步草稿流程去留、旧草稿是否还能采纳。
+- 为什么需要拍板：两步流程（先去建议页生成草稿、再采纳）与用户的真实动作顺序（在决策页看建议 → 按建议调整 → 标记已采纳）相反；建议页留着「采纳」按钮会出现两个入口；旧草稿若不说明清楚，用户会误以为它会成为对比基准。
+- 备选方案：
+  - A（采用）：决策 → 明细工具条最前加主按钮「采纳当前网格」（`Key('decision-adopt-grid')`）→ 确认弹窗（生效日 = 当前所选交易日 + 可选备注；所选日非最新时红字建议先切回）→ `AppController.adoptCurrentGrid` → `SuggestionService.adoptDecision`：写入 `status='adopted'`、`source='app'` 的版本；同一天重复采纳原地更新（复用版本号、换掉明细与备注）；同日旧草稿一并删除；差异标记相对更早的上一个已采纳/迁移版本。「建议版本」页改名「历史网格」（`GridHistoryPage`，删除 `suggestions_page.dart`），只保留版本列表 / 明细 / 差异筛选 / 导出与空态引导；默认选最新版本；旧草稿标「草稿（未采纳）」并注明不参与对比；「更多」页入口改名（`Key('more-grid-history')`）。数据层保留 `generate / adopt`（旧流程与既有测试用），AppController 删除 `generateSuggestion / adoptSuggestion`。
+  - B. 保留两个入口（建议页也能采纳）：同一动作两处入口，用户已明确说那样体验不好。
+  - C. 采纳固定用「最新交易日」不以所选日为准：用户在决策页切到某个交易日看的，采纳的就该是那一天；改成红字提示而非强行拦截，避免误采纳旧日网格。
+- 我的建议（默认执行）：A。
+- 当前决定：默认按建议执行。
+- 状态：默认采用（待评估）
+- 影响范围与修改点：`packages/data/lib/src/calc/suggestion_service.dart`（`adoptDecision` / `AdoptDecisionReport` / `adoptedAsOf` / `_refreshAdjustFlags`）、`app/lib/src/app_controller.dart`（`adoptCurrentGrid`、saveParams 文案）、`app/lib/src/pages/dashboard_page.dart`（采纳按钮 + 弹窗 + 提示文案）、新增 `app/lib/src/pages/grid_history_page.dart`、删除 `app/lib/src/pages/suggestions_page.dart`、`app/lib/src/pages/more_page.dart`、文案同步（data / help / params / health_card / nav）。
+
+## DEC-026 「需调整（adjust_flag）」= 与最近一个已采纳 / 迁移历史网格对比得出，采纳后立刻刷新且与下次重算同口径
+
+- 日期：2027-01-01
+- 阶段：产品 / 技术（v1.0.3 人工试用反馈）
+- 来源：用户「『决策』里的每一个证券的『需调整』标签应当是和最近一个被采纳的版本进行对比，发生了变化就是『需调整』，没有发生变化就不出现『需调整』，这样我能方便的看到我需要调整哪些证券的网格」
+- 需要决定什么：基准是「最近一个已采纳版本」还是「任意上一版」；采纳之后当日已经物化的 `adjust_flag` 要不要立刻改（原来只有下次重算才变）；对比基准按哪个日期取；比较口径。
+- 为什么需要拍板：用户采纳后当场就要看到「哪些还要调」；若等到下次重算才清，采纳了仍满屏「需调整」会让人以为采纳没生效；且重算与即时刷新若用两套逻辑，会出现「界面显示 0 条、重算后又变 1」的漂移。
+- 备选方案：
+  - A（采用）：基准 = `suggestion_versions` 中 `status in (adopted, migrated)` 且 `effectiveDate <= 所选日` 的**最近一条**（与 `CalcPipeline` 原来给 `DecisionEngine.adjustFlag` 的 `lastGrid` 同一份数据，抽到 `grid_history.dart` 的 `loadGridHistory / gridAsOf` 共享）。`adoptDecision` 在事务提交后用同一份历史网格 + `DecisionEngine.adjustFlag` 重算 `date >= 生效日` 的 `fact_decision_daily.adjust_flag`（并同步改写 `payload_json.adjustFlag`）；比较口径不变（数量取整、比例 2 位，且两个量非 0 时才比每涨/每跌）。首期（还没有任何已采纳版本）保持原行为：有买卖量即标「需调整」，并在决策页提示「还没有历史网格，点『采纳当前网格』后只标与它不同的」；决策页详情弹窗新增「对比基准」一行写明与 vN 一致 / 差在哪（每涨 a→b、买入量 x→y）。
+  - B. 不即时刷新，只靠下次重算：采纳后仍满屏「需调整」，体验割裂。
+  - C. 基准改为「任意上一版（含草稿）」：草稿会污染基准，与「已采纳」的语义冲突（旧 `generate` 的差异对比仍按旧规则，不动）。
+- 我的建议（默认执行）：A。
+- 当前决定：默认按建议执行。
+- 状态：默认采用（待评估）
+- 影响范围与修改点：新增 `packages/data/lib/src/calc/grid_history.dart`；`packages/data/lib/src/calc/suggestion_service.dart`（`adoptedAsOf`、`_refreshAdjustFlags`）；`packages/data/lib/src/calc/calc_pipeline.dart`（改调共享 `loadGridHistory / gridAsOf`，逻辑等价）；`packages/data/lib/data.dart`（导出）；`app/lib/src/pages/dashboard_page.dart`（`_DashData.baseline / baselineItems`、提示文案、详情弹窗「对比基准」与 `_gridDiffText`）；测试 `packages/data/test/adopt_decision_test.dart`、`app/test/decision_detail_page_test.dart`。

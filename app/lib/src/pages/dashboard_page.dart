@@ -3,7 +3,7 @@
 
 import 'dart:convert';
 
-import 'package:core_calc/core_calc.dart' show ActionKind;
+import 'package:core_calc/core_calc.dart' show ActionKind, DecisionEngine;
 import 'package:data/data.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:material_ui/material_ui.dart';
@@ -51,6 +51,8 @@ class _DashData {
     required this.date,
     required this.tracked,
     this.hasGridHistory = false,
+    this.baseline,
+    this.baselineItems = const {},
     this.decisions = const [],
     this.thresholds = const {},
     this.health,
@@ -60,6 +62,14 @@ class _DashData {
   final String? date;
   final List<TrackedInstrumentView> tracked;
   final bool hasGridHistory;
+
+  /// 所选日对应的历史网格基准：生效日不晚于所选日、最近一个已采纳 / 迁移版本；没有则 null。
+  /// 「需调整」就是与它对比得出的（一致不标、变化才标）。
+  final SuggestionVersion? baseline;
+
+  /// 基准版本的明细（代码 → 条目），详情弹窗里用来写清「和上期差在哪」。
+  final Map<String, SuggestionItem> baselineItems;
+
   final List<DecisionView> decisions;
   final Map<String, FactThresholdDailyData> thresholds;
 
@@ -142,12 +152,21 @@ class _DashboardPageState extends State<DashboardPage> {
     final decs = (await q.decisionsOn(date)).where((d) => trackedCodes.contains(d.code)).toList();
     final thr = await q.thresholdsOn(date);
     _closes = await _loadCloses(date);
+    // 「需调整」的对比基准：所选日生效的最近一个已采纳 / 迁移历史网格（与计算层同一份数据）
+    final baseline = await widget.controller.suggestions.adoptedAsOf(date);
+    final baselineItems = <String, SuggestionItem>{
+      if (baseline != null)
+        for (final it in await widget.controller.suggestions.itemsOf(baseline.id))
+          if (it.changeFlag != 'removed') it.code: it,
+    };
     return _DashData(
       dates: dates,
       dateCounts: dateCounts,
       date: date,
       tracked: tracked,
       hasGridHistory: hasGridHistory,
+      baseline: baseline,
+      baselineItems: baselineItems,
       decisions: decs,
       thresholds: thr,
       health: health,
@@ -181,6 +200,96 @@ class _DashboardPageState extends State<DashboardPage> {
       builder: (_) => IndexLinkDialog(controller: widget.controller),
     );
     _reload();
+  }
+
+  /// 「采纳当前网格」（v1.0.3，决策 → 明细）：在决策台看完建议、照着调好之后一键标记为已采纳。
+  ///
+  /// 采纳的是**当前所选交易日**的决策结果：存成一个已采纳的历史网格版本（同一天重复采纳原地更新），
+  /// 并立刻刷新「需调整」——与它一致的标的马上不再标「需调整」，以后也只标与它不同的标的。
+  /// 所选日不是最新交易日时弹窗内红字提醒。
+  Future<void> _openAdoptDialog() async {
+    final c = widget.controller;
+    if (c.busy) return;
+    _DashData? data;
+    try {
+      data = await _future;
+    } catch (e) {
+      if (mounted) showTopToast(context, '读取决策数据失败：${fmtError(e)}', isError: true);
+      return;
+    }
+    if (!mounted) return;
+    if (data == null || data.date == null || data.decisions.isEmpty) {
+      showTopToast(context, '当前没有可采纳的决策数据：请先「同步行情并计算」', isError: true);
+      return;
+    }
+    final date = data.date!;
+    final latest = data.dates.isNotEmpty ? data.dates.first : date;
+    final notLatest = date != latest;
+    final prev = data.baseline;
+    final total = data.decisions.length;
+    final adjustCount = data.decisions.where((d) => d.dec.adjustFlag).length;
+    String? note;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) {
+        final cs = Theme.of(ctx).colorScheme;
+        final tt = Theme.of(ctx).textTheme;
+        return AlertDialog(
+          title: const Text('采纳当前网格'),
+          content: SizedBox(
+            width: 440,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('生效日：$date（共 $total 只追踪标的）', style: tt.bodyMedium),
+                  const SizedBox(height: 8),
+                  Text(
+                    prev == null
+                        ? '这会是第一个历史网格。采纳后，「需调整」只标以后与它不同的标的；'
+                            '当前${adjustCount > 0 ? '标了「需调整」的 $adjustCount 只' : '没有标「需调整」的标的'}在采纳后按与它一致处理。'
+                        : '会存为历史网格，并与上一版 v${prev.id}（${prev.effectiveDate}）对比出 新增 / 变化 / 移除；'
+                            '采纳后「需调整」只标与它不同的标的${adjustCount > 0 ? '（当前 $adjustCount 只标了「需调整」，照调好并同步后就会消失）' : ''}。'
+                            '同一天再次采纳会更新这一版，不新增版本。',
+                    style: tt.bodySmall,
+                  ),
+                  if (notLatest) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      '注意：所选日 $date 不是最新交易日（$latest）。建议先切到最新交易日再采纳，否则以后的「需调整」会以这一天的网格为基准。',
+                      style: tt.bodySmall?.copyWith(color: cs.error),
+                    ),
+                  ],
+                  const SizedBox(height: 10),
+                  TextField(
+                    key: const Key('adopt-grid-note'),
+                    decoration: const InputDecoration(
+                      labelText: '备注（可选，如：2026-01 月度调网格）',
+                      isDense: true,
+                      border: OutlineInputBorder(),
+                    ),
+                    onChanged: (v) => note = v,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('取消')),
+            FilledButton(
+              key: const Key('adopt-grid-confirm'),
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: const Text('采纳为历史网格'),
+            ),
+          ],
+        );
+      },
+    );
+    if (ok != true) return;
+    await c.adoptCurrentGrid(date: date, note: note);
+    if (!mounted) return;
+    showTopToast(context, c.message ?? '已采纳当前网格', isError: c.messageIsError);
   }
 
   Future<void> _confirmRemove(TrackedInstrumentView v) async {
@@ -294,6 +403,29 @@ class _DashboardPageState extends State<DashboardPage> {
     }
 
     final actions = <Widget>[
+          // 主操作（v1.0.3）：看完建议、照着调好之后直接在这里标记为已采纳 → 成为历史网格与新基准。
+          ListenableBuilder(
+            listenable: widget.controller,
+            builder: (context, _) {
+              final busy = widget.controller.busy;
+              return narrow
+                  ? IconButton.filledTonal(
+                      key: const Key('decision-adopt-grid'),
+                      tooltip: '采纳当前网格（按所选交易日的决策结果，成为历史网格与「需调整」对比基准）',
+                      onPressed: busy ? null : _openAdoptDialog,
+                      icon: const Icon(Icons.verified_outlined, size: 20),
+                    )
+                  : Tooltip(
+                      message: '看完建议、照着调好之后点这里：把所选交易日的网格标记为已采纳，成为历史网格与「需调整」的对比基准',
+                      child: FilledButton.tonalIcon(
+                        key: const Key('decision-adopt-grid'),
+                        onPressed: busy ? null : _openAdoptDialog,
+                        icon: const Icon(Icons.verified_outlined, size: 18),
+                        label: const Text('采纳当前网格'),
+                      ),
+                    );
+            },
+          ),
           ListenableBuilder(
             listenable: widget.controller,
             builder: (context, _) => action(
@@ -718,12 +850,21 @@ class _DashboardPageState extends State<DashboardPage> {
                 Text('最新交易日：$latestDate', style: tt.bodySmall),
             ],
           ),
-          if (!data.hasGridHistory)
+          if (data.baseline == null)
             Padding(
               padding: const EdgeInsets.only(top: 8),
               child: Text(
-                '提示：还没有采纳过网格建议版本，所以现在没有「上期网格」可比，有买卖量的标的都会标成「需调整」（首期建网格）。'
-                '到「建议版本」生成并采纳后，这里才会显示相对上期的变化。',
+                '提示：${data.hasGridHistory ? '所选交易日之前还没有已采纳的历史网格' : '还没有历史网格'}，所以现在没有「上期网格」可比，有买卖量的标的都会标成「需调整」（首期建网格）。'
+                '在「明细」里看完建议、照着调好之后，点上方「采纳当前网格」；采纳后「需调整」只标与它不同的标的。',
+                style: tt.bodySmall,
+              ),
+            )
+          else
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                '对比基准：历史网格 v${data.baseline!.id}（生效日 ${data.baseline!.effectiveDate}）——'
+                '「需调整」只标与它不同的标的（每涨 / 每跌 / 买入量 / 卖出量任一变化），一致的不标。',
                 style: tt.bodySmall,
               ),
             ),
@@ -779,7 +920,7 @@ class _DashboardPageState extends State<DashboardPage> {
                   rows: [
                     for (final d in filtered)
                       DataRow(
-                        onSelectChanged: (_) => _showDetail(context, d, data.thresholds[d.code]),
+                        onSelectChanged: (_) => _showDetail(context, d, data.thresholds[d.code], data.baseline, data.baselineItems[d.code]),
                         cells: [
                           DataCell(Text(d.code)),
                           DataCell(Text(d.name)),
@@ -884,7 +1025,7 @@ class _DashboardPageState extends State<DashboardPage> {
                         DataColumn(label: Text('建底仓金额合计'), numeric: true),
                       ],
                       rows: [
-                        for (final d in rows) _basePositionRow(context, d, data.thresholds[d.code]),
+                        for (final d in rows) _basePositionRow(context, d, data),
                       ],
                     ),
                   ),
@@ -894,10 +1035,10 @@ class _DashboardPageState extends State<DashboardPage> {
     );
   }
 
-  DataRow _basePositionRow(BuildContext context, DecisionView d, FactThresholdDailyData? thr) {
+  DataRow _basePositionRow(BuildContext context, DecisionView d, _DashData data) {
     final dp = _payload(d.dec.payloadJson);
     return DataRow(
-      onSelectChanged: (_) => _showDetail(context, d, thr),
+      onSelectChanged: (_) => _showDetail(context, d, data.thresholds[d.code], data.baseline, data.baselineItems[d.code]),
       cells: [
         DataCell(Text(d.code)),
         DataCell(Text(d.name)),
@@ -919,9 +1060,9 @@ class _DashboardPageState extends State<DashboardPage> {
   /// 两个标签并排显示；都没有时显示「—」不留空白。
   Widget _tags(FactDecisionDailyData dec) {
     final cs = Theme.of(context).colorScheme;
-    final items = <(String, Color, Color)>[
-      if (dec.adjustFlag) ('需调整', StatusColors.watchBg, StatusColors.watchFg),
-      if (dec.buildBaseFlag) ('建底仓', cs.primaryContainer, cs.onPrimaryContainer),
+    final items = <(String, Color, Color, String)>[
+      if (dec.adjustFlag) ('需调整', StatusColors.watchBg, StatusColors.watchFg, '与最近一个已采纳的历史网格相比，每涨 / 每跌 / 买入量 / 卖出量有变化（或还没采纳过任何网格）'),
+      if (dec.buildBaseFlag) ('建底仓', cs.primaryContainer, cs.onPrimaryContainer, '建底仓条件满足：见下方「建底仓三档（低 / 中 / 高）」表'),
     ];
     if (items.isEmpty) {
       return Text('—', style: TextStyle(color: cs.onSurfaceVariant));
@@ -931,12 +1072,15 @@ class _DashboardPageState extends State<DashboardPage> {
       children: [
         for (var i = 0; i < items.length; i++) ...[
           if (i > 0) const SizedBox(width: 4),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-            decoration: BoxDecoration(color: items[i].$2, borderRadius: BorderRadius.circular(6)),
-            child: Text(
-              items[i].$1,
-              style: TextStyle(fontSize: 11, height: 1.2, fontWeight: FontWeight.w500, color: items[i].$3),
+          Tooltip(
+            message: items[i].$4,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              decoration: BoxDecoration(color: items[i].$2, borderRadius: BorderRadius.circular(6)),
+              child: Text(
+                items[i].$1,
+                style: TextStyle(fontSize: 11, height: 1.2, fontWeight: FontWeight.w500, color: items[i].$3),
+              ),
             ),
           ),
         ],
@@ -944,7 +1088,41 @@ class _DashboardPageState extends State<DashboardPage> {
     );
   }
 
-  void _showDetail(BuildContext context, DecisionView d, FactThresholdDailyData? thr) {
+  /// 「需调整」差在哪：与历史网格基准逐项比较（口径同 DecisionEngine.adjustFlag：数量取整、比例取 2 位）。
+  /// 返回如「与历史网格 v12（2026-12-20）相比：每涨 5.00%→6.00%、买入量 1,000→1,200 股」；无基准返回 null。
+  String? _gridDiffText(FactDecisionDailyData dec, SuggestionVersion? baseline, SuggestionItem? prev) {
+    if (baseline == null) return null;
+    final tag = '历史网格 v${baseline.id}（${baseline.effectiveDate}）';
+    if (prev == null) return '与 $tag 相比：上期没有这只（新增）';
+    final parts = <String>[];
+    final pb = prev.buyOrderQty ?? 0, ps = prev.sellOrderQty ?? 0;
+    final nb = dec.buyOrderQty, ns = dec.sellOrderQty;
+    final hasOrder = (nb != null && nb != 0) || (ns != null && ns != 0);
+    if (nb == null || DecisionEngine.roundAway(nb, 0) != DecisionEngine.roundAway(pb, 0)) {
+      parts.add('买入量 ${fmtQty(pb)}→${fmtQty(nb)}');
+    }
+    if (ns == null || DecisionEngine.roundAway(ns, 0) != DecisionEngine.roundAway(ps, 0)) {
+      parts.add('卖出量 ${fmtQty(ps)}→${fmtQty(ns)}');
+    }
+    if (hasOrder) {
+      if (dec.upStep == null || DecisionEngine.roundAway(dec.upStep!, 2) != DecisionEngine.roundAway(prev.upStep ?? 0, 2)) {
+        parts.add('每涨 ${fmtPct(prev.upStep)}→${fmtPct(dec.upStep)}');
+      }
+      if (dec.downStep == null || DecisionEngine.roundAway(dec.downStep!, 2) != DecisionEngine.roundAway(prev.downStep ?? 0, 2)) {
+        parts.add('每跌 ${fmtPct(prev.downStep)}→${fmtPct(dec.downStep)}');
+      }
+    }
+    if (parts.isEmpty) return '与 $tag 相比：一致（无变化）';
+    return '与 $tag 相比：${parts.join('、')}';
+  }
+
+  void _showDetail(
+    BuildContext context,
+    DecisionView d,
+    FactThresholdDailyData? thr, [
+    SuggestionVersion? baseline,
+    SuggestionItem? prevItem,
+  ]) {
     final dec = d.dec;
     final dp = _payload(dec.payloadJson);
     final tp = _payload(thr?.payloadJson);
@@ -997,6 +1175,14 @@ class _DashboardPageState extends State<DashboardPage> {
       ('买入委托量', fmtQty(dec.buyOrderQty)),
       ('卖出委托量', fmtQty(dec.sellOrderQty)),
       ('需调整', dec.adjustFlag ? '是' : '否'),
+      (
+        '对比基准',
+        baseline == null
+            ? '尚未采纳任何历史网格'
+            : (dec.adjustFlag
+                ? (_gridDiffText(dec, baseline, prevItem) ?? '—')
+                : '与历史网格 v${baseline.id}（${baseline.effectiveDate}）一致'),
+      ),
       ('建底仓', dec.buildBaseFlag ? '是' : '否'),
       ('建底仓 · 低档（下浮）', tier(_d(dp['downBasePositionPrice']), _d(dp['downBuildQty']))),
       ('建底仓 · 中档（基准）', tier(basePrice, dec.buildBaseQty)),
