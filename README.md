@@ -28,11 +28,13 @@
 | v0.9 | 投资组合看板：持仓总市值 / 成本 / 浮盈 / 今日盈亏、按类型与证券的分布、资金流调整走势与回撤、健康度体检、今日变化与关注、持仓明细；置顶并做默认首页；决策台/简报加组合快照条 | ✅ 完成（2026-12-30，`.kiro/specs/v0.9-portfolio-cockpit` 14/14，总纲 `docs/12`、界面 `docs/07` 第 17 节） |
 | v0.9.1 | 健康度深化：累计总收益口径自检（恒等式 vs 账本清仓收益）、指数关联批量补齐（本地候选建议 + 批量保存一次重算）、健康度第 9 项「估值分位」 | ✅ 完成（2026-12-30，`.kiro/specs/v0.9.1-health-deepening` 10/10，界面与验证 `docs/07` 第 18 节） |
 | v1.0 | 体验收口（ux-craft）：涨跌语义与语义色分离、单一同步入口 + 分段进度可取消 + 收据、流水/行情/决策三级新鲜度、导航 9→6、组合页首屏（结论句 + 4 主数字）、分布环形图与表格排序/列/筛选、持仓详情抽屉与流水直达、错误口径模板、字号三档与窄窗适配 | ✅ 完成（2027-01-01：**33/33**——Wave 1–6 全部完成（1.1–1.5 语义色与反馈 / 2.1–2.6 新鲜度·统一同步·分段进度·取消·收据 / 3.1–3.7 组合页结论句·主数字·下一步·环形图·排序·列显隐·组合筛选 / 4.1–4.5 详情抽屉·今日成交直达流水·手工行编辑·记一笔撤销 / 5.1–5.8 导航 9→6 与决策页两 Tab·更多页·快捷键·字号三档·窄窗·同步卡片瘦身·错误口径模板 / 6.1 全量验证 + 8 条复测 SEQ 登记 / 6.2 文档同步）；复测 1–4、8 通过，5 / 7 部分、6 未实测，发现记入 `docs/07` §26.5；方案 `docs/ux-review-v1.0.md`、记录 `docs/07` §21–26） |
+| v1.1 | 估值自动化与指数自动关联（自动抓取为主、手工兜底）：蛋卷公开估值自动分位 `V_auto`（PE/PB/股息率分位，非金融 0.45/0.35/0.20、PB 主导 0.15/0.65/0.20，缺项归一）、`valuation.algo_version` 口径开关（`legacy` 恒旧公式、`compat` 对拍不变）、基金 F10 / 行业映射 / 东财 BK 板块 / 名称 / 相关性分级自动关联指数（high 自动、手工加锁、可解锁）；`schemaVersion` 3→4 仅加 5 列 | ✅ 完成（2027-01-02，`.kiro/specs/v1.1-valuation-autolink` 23/23，`docs/07` 第 27 节、`docs/05` 第 11 节） |
 
-| 规划（2027-01-02） | `v1.1-valuation-autolink`（估值自动化与指数自动关联，31 AC / 23 任务）；`v0.9.2-classification-targets`（分类与目标，22 AC / 12 任务）；`v0.10` 拆为四个 spec：`v0.10-cash-position`（现金与仓位，16 AC / 9 任务）、`v0.10-return-attribution`（收益归因与月度报告，20 AC / 11 任务）、`v0.10-decision-discipline`（决策执行复盘，18 AC / 9 任务）、`v0.10-history-backfill`（历史行情回补，22 AC / 9 任务） | ⏳ 三件套已立项（`check-spec.ps1` 全部 0 错误 0 警告），待实施 |
+| 规划（2027-01-02） | ~~`v1.1-valuation-autolink`~~ ✅ 已完成（2027-01-02，23/23，见 `docs/07` 第 27 节与 `docs/05` 第 11 节）；`v0.9.2-classification-targets`（分类与目标，22 AC / 12 任务）；`v0.9.2-classification-targets`（分类与目标，22 AC / 12 任务）；`v0.10` 拆为四个 spec：`v0.10-cash-position`（现金与仓位，16 AC / 9 任务）、`v0.10-return-attribution`（收益归因与月度报告，20 AC / 11 任务）、`v0.10-decision-discipline`（决策执行复盘，18 AC / 9 任务）、`v0.10-history-backfill`（历史行情回补，22 AC / 9 任务） | ⏳ 三件套已立项（`check-spec.ps1` 全部 0 错误 0 警告），待实施 |
 
 > **自用定位下的执行顺序**（2027-01-02 更新，`docs/12`）：`v0.8-trade-autosync` ✅ → **`v0.9-portfolio-cockpit` ✅（每天都要看的组合看板，已置顶为默认首页）** → **`v0.9.1-health-deepening` ✅（口径自检 · 指数关联批量补齐 · 估值分位）** → **`v0.7-brand-identity` ✅（3.2 安装后人工验收 2026-12-31 通过，8/8 收尾）** → **`v1.0-ux-craft` ✅（体验收口 33/33）** → 下一批（三件套已立项，待实施）：`v1.1-valuation-autolink` / `v0.9.2-classification-targets` / `v0.10-cash-position` / `v0.10-return-attribution` / `v0.10-decision-discipline` / `v0.10-history-backfill` → `v0.3-multiplatform`（有 Mac / 想在手机看组合时）。
 
+- 全量验证（2027-01-02，v1.1 估值自动化与指数自动关联）：`core_calc` 59 passed / `data` 231 passed + 3 skipped / `app` 142 passed，三侧 analyze 0 issue；`schemaVersion` 4（3→4 仅加 5 列，旧行不变、`quick_check ok`）；`check-spec.ps1` 任务 23/23、0 错误 0 警告。
 - 全量验证（2027-01-01，v1.0 Wave 6，33/33）：`core_calc` 45 passed（L3 对拍 345,032 单元格 0 失败）、`data` 187 passed / 3 skipped、`app` 122 passed，三侧 `analyze` 0 issue；`schemaVersion` 仍 3、`pubspec*` 无改动（未引第三方依赖）；Release 包 + 本地库副本（`_analysis\ux-manual\`，原库只读）实跑：启动约 3 秒见首屏三级新鲜度 / 4 主数字 / 下一步，启动自动同步新增 6 笔、跳过重复 约 1.6 万笔；8 条复测已登记 SEQ（1 / 2 / 3 / 4 / 8 通过，SEQ 7 / 7 / 7 / 7 / 6；7 部分 SEQ 4、5 部分 SEQ 4、6 未实测，见 `docs/ux-review-v1.0.md` 9.1 节与 `docs/07` §26.3 / §26.5）；`check-spec.ps1` 任务 33/33、0 错误 0 警告。
 - 自动化验证（2027-01-01，v1.0 Wave 5 完成 31/33）：`app` 新增 `navigation_test.dart` 6 条（Ctrl+1..6 切页 / 快捷键绑定 / Ctrl+F 静默无效 / SearchFocusRegistry / 决策页 Tab 语义 / 更多页）、`text_scale_test.dart` 6 条（三档 × 1440×900 与 400×800 无溢出）、`ui_error_test.dart` 5 条，更新 `widget_test.dart`（6 项侧栏 + 决策页 Tab）、`trade_autosync_test.dart`（先展开「路径与忽略代码」再填）、`holding_drawer_test.dart`（`NavPage.decision`）→ **app 122 passed**；`data` 187 passed / 3 skipped、`core_calc` 45 未改动；两侧（含 data）analyze 0 issue；`check-spec.ps1` 任务 31/33、0 错误 0 警告。
 - 自动化验证（2027-01-01，v1.0 Wave 4 完成 23/33）：`data` 新增 `holding_detail_test.dart` 5 条、`manual_trade_edit_test.dart` 4 条 → **187 passed / 3 skipped**；`app` 新增 `holding_drawer_test.dart` 4 条、`trade_focus_test.dart` 2 条、`manual_trade_edit_test.dart` 3 条 → **105 passed**；两侧 analyze 0 issue；`core_calc` 45 未改动；`check-spec.ps1` 任务 23/33、0 错误 0 警告。
@@ -119,7 +121,7 @@ cd X:\app; flutter run -d windows
 
 ## 使用流程
 
-- **首次**：安装并打开软件 → 新库自动进入三步向导（① 导入交易流水 `家庭资产数据.xlsx` → ② 同步行情并计算 → ③ 进入应用；可跳过，之后到「数据管理」补做）→（不定期）按东方财富 App「指数估值」手工录入 PE/PB 百分位、ROE、景气度（低估比例自动合成）；新添加标的的对应指数/参考比例可在决策台「指数关联」或数据管理页维护。PBIX 历史迁移在「高级 / 可选：旧数据迁移」。
+- **首次**：安装并打开软件 → 新库自动进入三步向导（① 导入交易流水 `家庭资产数据.xlsx` → ② 同步行情并计算 → ③ 进入应用；可跳过，之后到「数据管理」补做）→（v1.1 起）估值与指数关联都自动为主：每日同步自动抓取蛋卷指数估值（PE/PB 历史分位 + 股息率分位，按 `V_auto` 合成低估比例），指数关联在数据管理「自动关联指数」在线评估（基金跟踪标的 / 行业映射 / 东财行业板块 / 名称 / 相关性，仅高置信自动写入，手工绑定加锁）；未覆盖或需手工兜底时在数据管理估值卡「高级：手工估值与自定义接口」折叠区补录（PE/PB 百分位 / ROE / 景气度仍按原公式合成）。PBIX 历史迁移在「高级 / 可选：旧数据迁移」。
 - **日常盘后**：数据管理 →「同步行情并计算」→ 决策台看结果；需要留存时到「建议版本」生成草稿（与上期对比新增/变化/移除）并按需采纳。
 - **添加标的**：决策台「添加标的」输入代码/名称/拼音在线搜索，点击即加入追踪（当前持仓自动纳入且锁定）。
 
@@ -129,8 +131,8 @@ cd X:\app; flutter run -d windows
 - 密钥管理：Windows 已用 DPAPI（密文存同目录 `grid_trade.sqlite.key`）；macOS Keychain 与其它平台受限文件兜底已实现但未实机验证；密钥文件丢失或换 Windows 用户后加密库无法打开，需用 `.gtbackup` 恢复。
 - 复盘看板目前仅单标的汇总与折线；PBIX 第 2–14 页等价分析与回测在 v0.2。
 - 全量重算约 70–100 秒，增量约 3 秒。
-- 投资组合已有独立页且是默认首页（v0.9，`docs/12` 总纲 / `docs/07` 第 17 节）；v0.9.1 已补口径自检、指数关联批量补齐与「估值分位」健康项（`docs/07` 第 18 节）；仍缺：现金与场外资产（只算场内）、行业赛道标签（v0.9.2 待拍板）、历史清仓标的行情回补；本地库指数关联与估值记录仍需用户在应用内补绑 / 补录后估值分位才有数。
-- 下一步：路线图剩余 6 个 spec 三件套已于 2027-01-02 全部立项（`v1.1-valuation-autolink` 0/23、`v0.9.2-classification-targets` 0/12、`v0.10-cash-position` 0/9、`v0.10-return-attribution` 0/11、`v0.10-decision-discipline` 0/9、`v0.10-history-backfill` 0/9），待按 `docs/decision-log.md` DEC-030～DEC-035 拍板与排期后实施；其后按需 `v0.3-multiplatform`。决策记录见 `docs/decision-log.md`。`v0.7-brand-identity` 已于 2026-12-31 8/8 收尾（3.2 安装后人工验收由用户确认通过）。
+- 投资组合已有独立页且是默认首页（v0.9，`docs/12` 总纲 / `docs/07` 第 17 节）；v0.9.1 已补口径自检、指数关联批量补齐与「估值分位」健康项（`docs/07` 第 18 节）；仍缺：现金与场外资产（只算场内）、行业赛道标签（v0.9.2 待拍板）、历史清仓标的行情回补；v1.1 起指数关联与估值可自动抓取（蛋卷公开接口 + 基金 F10 / 东财行业），未覆盖指数仍可在「高级：手工估值与自定义接口」补录。
+- 下一步：`v1.1-valuation-autolink` 已实施（2027-01-02 23/23）；路线图剩余 5 个 spec 三件套已立项（`v0.9.2-classification-targets` 0/12、`v0.10-cash-position` 0/9、`v0.10-return-attribution` 0/11、`v0.10-decision-discipline` 0/9、`v0.10-history-backfill` 0/9），待按 `docs/decision-log.md` DEC-030～DEC-035 拍板与排期后实施；其后按需 `v0.3-multiplatform`。决策记录见 `docs/decision-log.md`。`v0.7-brand-identity` 已于 2026-12-31 8/8 收尾（3.2 安装后人工验收由用户确认通过）。
 
 ## 许可
 

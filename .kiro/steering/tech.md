@@ -12,9 +12,9 @@ inclusion: always
 | UI | Flutter Material 3；必须 `import 'package:material_ui/material_ui.dart';`（`package:flutter/material.dart` 已废弃，会出 deprecated 告警） |
 | 状态管理 | `AppController`（`ChangeNotifier`）+ 页面 `FutureBuilder`/`setState`；未使用 Riverpod（与 docs/03 初版选型的偏差，以现状为准） |
 | 图表 | 自绘折线图 `app/lib/src/widgets/line_chart.dart`（未引入 fl_chart） |
-| 本地数据库 | **SQLCipher 4.21.0**（底层 SQLite 3.54.1，WAL）+ Drift `^2.36.0`（`sqlite3 ^3.9.3`，经 `hooks.user_defines.sqlite3.source: sqlcipher` 切换为预编译 SQLCipher 原生库，Windows 产物为 `sqlcipher.dll`）；`schemaVersion = 2`（v1 25 表 + v2 `tracked_instruments`） |
+| 本地数据库 | **SQLCipher 4.21.0**（底层 SQLite 3.54.1，WAL）+ Drift `^2.36.0`（`sqlite3 ^3.9.3`，经 `hooks.user_defines.sqlite3.source: sqlcipher` 切换为预编译 SQLCipher 原生库，Windows 产物为 `sqlcipher.dll`）；`schemaVersion = 4`（v1 25 表 + v2 `tracked_instruments` + v3 回测三表 `bt_runs/bt_trades/bt_equity` + v4 加列 `dim_instruments.index_link_source/index_link_locked` 与 `fact_valuations.pe_pct/pb_pct/div_pct`） |
 | Excel 读取 | 自研轻量 xlsx 读取器（`archive` + `xml`）+ 可选 `excel` 包；不使用 Python 运行时 |
-| 网络 | `http ^1.7.0`；东财公开接口（行情、交易日历、搜索建议）为首选，腾讯公开行情（`web.ifzq.gtimg.cn` / `ifzq.gtimg.cn` / `proxy.finance.qq.com` 三镜像域名，WAF 501 冷却轮换）为备用；整批探测选源后固定使用；请求带限速+指数退避重试；行情只拉最近窗口（`kQuoteHistoryStart = 2019-05-01` 起） |
+| 网络 | `http ^1.7.0`；东财公开接口（行情、交易日历、搜索建议、行业 `stock/get f127`、行业板块 `clist/get fs=m:90+t:2`）为首选，腾讯公开行情（`web.ifzq.gtimg.cn` / `ifzq.gtimg.cn` / `proxy.finance.qq.com` 三镜像域名，WAF 501 冷却轮换）为备用；整批探测选源后固定使用；请求带限速+指数退避重试；行情只拉最近窗口（`kQuoteHistoryStart = 2019-05-01` 起）。`BK` 行业板块指数只走东财（`secId=90.BKxxxx`）、不轮换腾讯源。蛋卷公开指数估值（`danjuanfunds.com/djapi/index_eva/dj`、`pe_history`/`pb_history?day=all`）作自动估值源，与行情同规则限速（相邻 ≥300ms、20s 超时、5xx/429 重试）；天天基金 F10 基金档案（跟踪标的 / 业绩比较基准）作基金自动关联源（utf-8 / gbk 解码、`fast_gbk` 兜底） |
 | 加密 | `cryptography ^2.9.0`：备份文件 `.gtbackup` 使用 AES-256-GCM + PBKDF2-HMAC-SHA256（210,000 次）口令派生。本地库已启用 SQLCipher（`packages/data/lib/src/security/db_crypto.dart`）：32 字节随机密钥以 64 位 hex raw key 通过连接首条 `PRAGMA key` 传入；Windows 用 DPAPI（`dart:ffi` + `crypt32.dll` `CryptProtectData`，固定 entropy `grid_trade.db_key.v1`）将密文写入 `<db>.key`，macOS 用 `security` CLI 写 Keychain（未实机验证），其它平台写权限受限的 `<db>.key` 兜底；首次启动校验 `PRAGMA cipher_version`，明文旧库自动 `sqlcipher_export` 迁移并校验/回滚；`ffi ^2.1.4` 为 data 直接依赖 |
 | 平台 | `app/` 含 windows / macos / android / ios 四端壳；仅 Windows 构建已验证 |
 
@@ -91,3 +91,9 @@ dist\GridTrade-Setup-<版本>.exe
 - 改表后生成代码：cd packages\\data; dart run build_runner build --force-jit（若 AOT 写入失败）。
 - 测试基线更新：core_models 1 / core_calc 27 / data 72+3 skip / app 9。
 
+
+## v1.1 增补（2027-01-02，schemaVersion 4）
+- `core_calc` 新增 `valuation_percentile.dart`（`rollingPercentileRank` / `shiftDateYears` / `isPbPrimaryIndex`）与 `valuation_algo.dart`（`ValuationAlgo`、`resolveValuationLowRate`）；`thresholds.dart` 增 `ValuationRecord.pePct/pbPct/divPct` 与 `computeAutoLowRate`。
+- `data` 新增 `valuation/{danjuan_provider,auto_valuation_service,valuation_algo_settings}.dart`、`calc/{link_providers,auto_index_link_service}.dart`；`instrument_catalog.dart` 增 `batchUpdateIndexLinks({automatic, includeUnlockedReevaluate})` / `unlockIndexLinks` / 来源与锁定字段；`eastmoney_provider.dart` 增 `fetchStockIndustryName` / `fetchIndustryBoards` / `secId` 支持 `BK`；`market_fallback.dart` 对 `BK` 固定走东财。
+- `app` 新增 `widgets/index_link_batch_dialog.dart` 在线模式、`index_link_dialog.dart` 解除锁定、`data_page.dart` 自动估值摘要 + 折叠手工区（`Key('valuation-manual-advanced')`）、`app_controller.dart` 自动估值编排与新标的后台自动关联。
+- 测试基线更新：`core_calc` 59 passed / `data` 231 passed + 3 skipped / `app` 142 passed；三侧 analyze 0 issue。

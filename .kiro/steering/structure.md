@@ -30,15 +30,16 @@ inclusion: always
 │        └─ widgets/            # add_tracked_dialog（在线搜索添加标的）、line_chart（自绘折线）
 ├─ packages/
 │  ├─ core_models/lib/src/      # enums.dart、calc_params.dart（CalcParams 38 字段）
-│  ├─ core_calc/lib/src/        # calendar / ledger / indicators / thresholds / decision（+ 后续 backtest）
+│  ├─ core_calc/lib/src/        # calendar / ledger / indicators / thresholds / decision / backtest / valuation_percentile / valuation_algo
 │  └─ data/lib/src/
 │     ├─ tables/tables.dart     # Drift 表定义（26 张）
-│     ├─ database.dart          # openAppDatabase（PRAGMA、WAL、schemaVersion/迁移）
+│     ├─ database.dart          # openAppDatabase（PRAGMA、WAL、schemaVersion=4/迁移）
 │     ├─ importers/             # xlsx_reader、csv_reader、excel_importers
 │     ├─ import_service.dart / migration_service.dart
 │     ├─ market/                # eastmoney_provider、market_models、market_sync（qfq 指纹对账）
+│     ├─ valuation/             # danjuan_provider、auto_valuation_service、valuation_algo_settings
 │     └─ calc/                  # calc_pipeline、suggestion_service、tracking_service、
-│                               # instrument_catalog、calc_queries
+│                               # instrument_catalog、calc_queries、link_providers、auto_index_link_service
 ├─ tools/                       # build_windows.ps1、export_pbix_assets.py、export_pbix_parity.py、migration_data/
 ├─ _analysis/                   # PBIX 解析草稿区（不入库，不删）
 ├─ AGENTS.md                    # 面向 AI 助手的项目摘要（与 .kiro 同步）
@@ -69,3 +70,10 @@ inclusion: always
 - 里程碑过程记录保留在 `docs/04`–`docs/09`（历史事实，不改写；过时内容在文首标注「以 … 为准」）。
 - 文档事实来源优先级：**代码现状 > `.kiro/steering` > `docs/02` 需求基线 / `docs/03` 技术方案 > 旧里程碑说明**；冲突时以代码为准并回写文档。
 - 事件/变更记录统一写入 `CHANGELOG.md`；规范化的遗留问题与待决策项记录在 `docs/00-项目现状盘点与规范化记录.md`。
+## v1.1 增补（2027-01-02）
+
+- `app/lib/src/widgets/`：`index_link_batch_dialog.dart`（在线自动评估模式）、`index_link_dialog.dart`（解除锁定 / 来源标识）；`app/lib/src/pages/data_page.dart` 估值卡自动摘要 + `Key('valuation-manual-advanced')` 折叠区。
+- `packages/data/lib/src/valuation/`：`danjuan_provider.dart`（蛋卷公开估值接口适配）、`auto_valuation_service.dart`（自动估值入库与节流）、`valuation_algo_settings.dart`（`app_meta` 估值键与代理映射）。
+- `packages/data/lib/src/calc/`：`link_providers.dart`（F10 基金档案 / 行业 provider 与解析纯函数）、`auto_index_link_service.dart`（自动关联决策树与相关性兜底）。
+- `packages/core_calc/lib/src/`：`valuation_percentile.dart`（滚动分位 / pbPrimary 判定）、`valuation_algo.dart`（`ValuationAlgo` / `resolveValuationLowRate`）。
+- `packages/data/tool/compare_valuation_algos.dart`：只读新旧口径对比脚本。

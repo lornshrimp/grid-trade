@@ -25,6 +25,10 @@
 | DEC-033 | 2027-01-02 | 设计 | `v0.10` 决策执行复盘口径 | 不设单一纪律分，只给达标率 / 有执行率 / 数量执行率与计数；动作拆分 buy 优先于 buildBase、买卖两侧独立；默认 scope `adjustFlag||buildBaseFlag`、默认窗口下一交易日（可 1–3）；数量执行状态阈值 0.8–1.2 含端点；actual=0 且反向判 opposite；每笔成交至多被一个动作消费；pending 不计分母；计划外 = 区间内未消费且交易日前 N 个交易日内无同代码动作覆盖的买卖/配股成交 | 默认采用（待评估） |
 | DEC-034 | 2027-01-02 | 设计 | `v0.10` 历史行情回补范围与自动走势起点 | 候选 = `fact_position_daily` 有历史持仓且覆盖缺失判定命中（覆盖 0 天，或缺失 ≥5 天且缺失比 ≥20%）的代码，排除忽略清单；按代码全窗口（2019-05-01→最新完整日）覆盖写 qfq，复用现有源兜底 / qfq 管线，串行可取消失败隔离幂等；不新增表 / 键，不自动运行计算，仅对当前追踪且有行情/复权变化的代码提示需重算；`PortfolioRules.historyStart` 默认改为空串自动解析（最后缺失比 >5% 坏日之后最早有效持仓日；无回补仍解析 2022-01-04；显式配置仍为硬下限）；入口在数据管理高级/维护区 | 默认采用（待评估） |
 | DEC-035 | 2027-01-02 | 规划 | 路线图剩余 spec 三件套的拆分与批次 | 按 `docs/12` 路线图，把 `v0.10 深化` 拆为 4 个独立 spec（现金与仓位 / 收益归因与月度报告 / 决策执行复盘 / 历史行情回补），连同既有 `v1.1-valuation-autolink` 与 `v0.9.2-classification-targets` 共 6 个 spec 写入三件套并分批提交；`docs/11` 中 Defer/Kill/Validate first 的畅想项不在本轮路线内，不写三件套；本轮只写文档不改业务代码 | 默认采用（待评估） |
+| DEC-036 | 2027-01-02 | 口径 | 低估比例新口径 `V_auto`（PE/PB/股息率分位 + 缺失归一）与 `compat/legacy` 保留 | `resolveValuationLowRate`：`compat` 或 `legacy` 恒走旧公式 `lowRate ?? computeUndervalueRatio`；`v2 + auto_v2` 有有效分位时优先 `computeAutoLowRate`（非金融 0.45/0.35/0.20、PB 主导 0.15/0.65/0.20，缺项分子分母同剔归一，全无效返回 null 再回退旧值）；`ThresholdEngine` 签名与 U/止盈/止损/减仓/建底仓公式零改动 | 默认采用（待评估） |
+| DEC-037 | 2027-01-02 | 口径 | 股息率分位缺长历史时写 null，不用当日股息率绝对值冒充 | `fact_valuations.div_pct` 首版恒写 null（蛋卷列表无长历史序列），`computeAutoLowRate` 按缺失归一，绝不以绝对值当分位混入同量纲分位 | 默认采用（待评估） |
+| DEC-038 | 2027-01-02 | 设计 | 指数自动关联按证据分级落库、相关性不自动写、CKBL 不自动改 | 基金 F10 跟踪标的与行业精确映射可 `high` 自动落库；复合基准拆权重（≥60%）只到 `medium` 待人工确认；相关性 `r≥0.75` 且领先第二名 ≥0.05 才 `medium`，其余只 `low`；自动模式不碰 `ref_ratio`（CKBL），手工保存写 `manual` 并加 `index_link_locked=true` 永久锁，可「解除锁定并恢复自动关联」 | 默认采用（待评估） |
+| DEC-039 | 2027-01-02 | 技术 | `BK` 行业板块指数只走东财行情源；本功能占用 `v1.1-valuation-autolink` 编号 | `FallbackMarketDataProvider.fetchIndexBars` 遇 `BK` 固定走 `EastMoneyProvider`（`secId` 为 `90.BKxxxx`）、不轮换腾讯源；`v1.1-valuation-autolink` 不占用已预留的 `v0.9.2`（分类与目标）编号 | 默认采用（待评估） |
 
 ## DEC-001 自动开发定时任务补写 `v0.9.1` spec 三件套
 
@@ -582,3 +586,64 @@
 - 当前决定：默认按建议执行（6 个 spec 三件套已全部写入并逐批提交；本轮只写文档与同步台账，未改业务代码）。
 - 状态：默认采用（待评估）
 - 影响范围与修改点：`.kiro/specs/v1.1-valuation-autolink/`（格式修复）、`.kiro/specs/v0.9.2-classification-targets/`、`.kiro/specs/v0.10-{cash-position,return-attribution,decision-discipline,history-backfill}/`；台账 `docs/decision-log.md`、`docs/12`、`README.md`、`CHANGELOG.md`、`docs/README.md`、`AGENTS.md`。要撤销某 spec 时删除对应目录并回退台账行。
+## DEC-036 低估比例新口径 `V_auto`（PE/PB 分位为主、股息率分位预留、缺失归一）与 `compat/legacy` 保留
+
+- 日期：2027-01-02
+- 阶段：口径
+- 来源：`.kiro/specs/v1.1-valuation-autolink/design.md` §2、§4.2、§4.3、§5.1；需求 4、5（`requirements.md` AC 4.3 / 5.1 / 5.2 / 5.3 / 5.4）
+- 需要决定什么：旧低估比例 V 由「PE/PB 百分位 + ROE/30% + 景气度/100」等权合成，ROE 是绝对水平不是历史分位、跨行业不可比且缺值多；自动估值源（蛋卷）提供 PE/PB 历史分位与股息率，新口径怎么合成、旧口径是否保留、U 与阈值公式改不改。
+- 为什么需要拍板：V 直接进 U 与买卖量；换口径会改变历史决策对比，必须保留 PBIX 对拍原口径与可回退开关。
+- 备选方案：
+  - A（采用）：新增 `computeAutoLowRate(pePct, pbPct, divPct, pbPrimary)` —— 得分 `1−pePct` / `1−pbPct` / `divPct`，权重非金融 `0.45 / 0.35 / 0.20`、PB 主导（金融/周期，`isPbPrimaryIndex`）`0.15 / 0.65 / 0.20`；有效值 = 非 null、有限且在 `[0,1]`；缺失项分子分母同剔并自动归一（`divPct=null` 时精确为 `0.5625/0.4375` 与 `0.1875/0.8125`），全无效返回 null；由 `resolveValuationLowRate(mode, algo, ...)` 统一收口 —— `compat` 或 `legacy` 恒走旧公式 `lowRate ?? computeUndervalueRatio`，`v2 + auto_v2` 有有效分位优先 `V_auto`，否则回退旧值。`ThresholdEngine` 签名、`includePriceLowRatio` 与止盈/止损/减仓/建底仓公式零改动。
+  - B. 只换 V 来源不改权重：旧公式的 ROE 绝对水平问题仍在，且分位与绝对水平不同量纲无法简单加权。
+  - C. 直接改公式不留下旧口径：PBIX `compat` 对拍与历史建议复现立刻失败，不可接受。
+- 我的建议（默认执行）：A。
+- 当前决定：默认按建议执行。`core_calc` 新增 `valuation_percentile.dart`（`rollingPercentileRank` 只取 `date <= asOf`、10 年窗口、`minYears=3` 且样本 ≥120、`count(v<=x)/N` 夹 [0,1]、PE/PB ≤0 与截面剔除、闰日安全）与 `valuation_algo.dart`（`ValuationAlgo { legacy, autoV2 }`，存储 `legacy` / `auto_v2`，`resolveValuationLowRate`）；`thresholds.dart` 增 `ValuationRecord.pePct/pbPct/divPct` 与 `computeAutoLowRate` / `isPbPrimaryIndex`；`data` 层 `CalcPipeline._loadValuations`、`backtest_service.dart`、`portfolio_queries.dart`（`mode=v2` + 当前 algo）三处统一调 `resolveValuationLowRate`，代理估值键 `effectiveValuationKey` 一对多分发不重复写行。
+- 状态：默认采用（待评估）
+- 影响范围与修改点：`packages/core_calc/lib/src/{thresholds,valuation_percentile,valuation_algo}.dart`；`packages/data/lib/src/calc/calc_pipeline.dart`、`backtest/backtest_service.dart`、`portfolio/portfolio_queries.dart`；`docs/05` 第 9 节；开关 `app_meta['valuation.algo_version']`。回退：切 `legacy` 即回旧口径；删除新文件与三处接入即回退（表列可保留）。
+
+## DEC-037 股息率分位在无长历史序列时写 null，不以当日股息率绝对值冒充
+
+- 日期：2027-01-02
+- 阶段：口径
+- 来源：`.kiro/specs/v1.1-valuation-autolink/design.md` §4.1、§4.2；需求 4.2 / 4.3
+- 需要决定什么：蛋卷列表提供当日股息率绝对值，但不提供股息率历史序列；`div_pct` 列怎么处理。
+- 为什么需要拍板：当日股息率是百分比水平、不是 0–1 分位；与 `pePct/pbPct` 同量纲混合才成立，用绝对值会造成量纲错乱。
+- 备选方案：
+  - A（采用）：首版 `div_pct` 恒写 null（`AutoValuationService` 历史周频与最新截面都不填），`computeAutoLowRate` 按缺失归一 —— 实际退化为 PE/PB 两项分位按 `0.45:0.35`（金融 `0.15:0.65`）归一；等蛋卷未来提供可验证的长历史再启用。
+  - B. 用当日股息率绝对值折成 `divPct = min(dividendYield/10, 1)`：量纲不一致、阈值 10% 无依据，会系统性抬高 V。
+- 我的建议（默认执行）：A。
+- 当前决定：默认按建议执行（`AutoValuationService` 写 `divPct=null`；`valuation_auto_test` 有 `divPct=null` 精确归一断言）。
+- 状态：默认采用（待评估）
+- 影响范围与修改点：`packages/data/lib/src/valuation/auto_valuation_service.dart`、`packages/core_calc/lib/src/thresholds.dart`（`computeAutoLowRate` 缺失归一）。回退：若未来启用股息率分位，只需由 provider 给出有效 `divPct`（0–1）即可，无需改公式。
+
+## DEC-038 指数自动关联按证据分级：F10 跟踪标的与行业映射可 `high` 自动落库，复合基准与相关性只 `medium`，CKBL 不自动改、手工加锁
+
+- 日期：2027-01-02
+- 阶段：设计
+- 来源：`.kiro/specs/v1.1-valuation-autolink/design.md` §3.2、§3.5、§3.6；需求 1、2、3
+- 需要决定什么：自动关联的证据强度如何分级、哪一级能自动写库、手工绑定的保护与参考比例（CKBL）是否自动改。
+- 为什么需要拍板：错误绑定会让 V / 指数分位 / 价格位置整条链路算错；用户手工绑定过的不允许被后台任务覆盖。
+- 备选方案：
+  - A（采用）：`AutoIndexLinkService.evaluateFor` 决策树 —— 基金 F10「跟踪标的」解析成功 `high`（`f10_benchmark`）；股票行业名走 `kDefaultIndustryIndexMap` 精确映射 `high`（`industry_map`）；未命中映射则查东财行业板块名精确匹配，唯一 `high`（`industry_bk`）/ 多个 `low`；本地 `suggestLinkFor` 名称精确匹配且过 30 日 ≥5 条行情闸口 `high`（`name_match`）；复合基准只拆权重大于等于 60% 的最大权益段 `medium`；相关性兜底 `r≥0.75` 且领先第二名 ≥0.05 才 `medium`，否则 `low`。**只有 `high` 自动落库**（批量弹窗在线评估后默认也只勾 high）；`automatic: true` 保存写实际来源、`index_link_locked=false`、**不碰 `refRatio`**；手工保存写 `manual` + `index_link_locked=true`，自动任务跳过锁定行与手工来源行；提供「解除锁定并恢复自动关联」。跳过规则：指数本身、手工锁、已绑定且未开重评。
+  - B. 相关性 ≥0.75 自动落库：相关不等于同一指数（宽基/行业高度联动），误绑风险高，须人工确认。
+  - C. 自动任务也覆盖手工绑定：不给用户最终决定权，容易产生「我改了又被改回去」。
+- 我的建议（默认执行）：A。
+- 当前决定：默认按建议执行。`packages/data/lib/src/calc/auto_index_link_service.dart`（决策树、候选池、行情闸口）、`link_providers.dart`（`parseFundProfileHtml`、`parseBenchmarkCandidates`、`TiantianFundProfileProvider`）、`instrument_catalog.dart`（`batchUpdateIndexLinks(automatic:, includeUnlockedReevaluate:)`、`updateIndexLink(markManual:)`、`unlockIndexLinks`）；`app` 层 `IndexLinkBatchDialog`（在线自动评估按钮、进度 `i/N`、取消零写库、来源中文 Chip）、`IndexLinkDialog`（来源与锁定标识、解除锁定）、`AppController._autoLinkAfterAdd`（新标的仅 high 落库，其余静默写脱敏日志）。schemaVersion 3→4：`dim_instruments` 增 `index_link_source` / `index_link_locked`，`fact_valuations` 增 `pe_pct` / `pb_pct` / `div_pct`。
+- 状态：默认采用（待评估）
+- 影响范围与修改点：`packages/data/lib/src/calc/{auto_index_link_service,link_providers,instrument_catalog}.dart`、`tables/tables.dart`、`database.dart` + `database.g.dart`、`market/eastmoney_provider.dart`（f127 / 行业板块）；`app/lib/src/widgets/{index_link_batch_dialog,index_link_dialog}.dart`、`pages/data_page.dart`、`app_controller.dart`。回退：清 `dim_instruments.index_link_source/index_link_locked` 与自动写入行即可；表列保留无害。
+
+## DEC-039 `BK` 板块指数只走东财行情源、不进腾讯备源；功能占用 `v1.1-valuation-autolink` 编号
+
+- 日期：2027-01-02
+- 阶段：技术
+- 来源：`.kiro/specs/v1.1-valuation-autolink/design.md` §3.1、§6、§9；需求 1.3 / 2.1 / 2.2
+- 需要决定什么：东财 `BKxxxx` 行业板块指数的行情分页与代码体系问题，备源腾讯不认 `BK`；以及这一波功能占用的 spec 编号。
+- 为什么需要拍板：`BK` 指数如果进腾讯源会失败轮换并把健康度 / 同步结果污染；编号占用涉及路线图排期。
+- 备选方案：
+  - A（采用）：`EastMoneyProvider.secId` 对 `BK` 前缀固定 `90.BKxxxx`（放在其它前缀规则之前）；`FallbackMarketDataProvider.fetchIndexBars` 遇 `BK` 固定走东财、不轮换腾讯源；`BK` 写入 `dim_indices`（`investType='指数'`）后可进 `indexCandidates()` 并同步日 K（`beg/end` 带全）。编号用 `v1.1-valuation-autolink`，不占用已预留的 `v0.9.2`（分类与目标）。
+  - B. 让腾讯源也支持 `BK`：无公开接口，做不到；放弃 `BK` 自动关联只保留行业映射表，覆盖行业变少。
+- 我的建议（默认执行）：A。
+- 当前决定：默认按建议执行（`fallback` 中 `BK` 分支单测；行业板块自动关联只在必要且 `high` 时落库，与 DEC-038 一致）。
+- 状态：默认采用（待评估）
+- 影响范围与修改点：`packages/data/lib/src/market/eastmoney_provider.dart`、`market/market_fallback.dart`；`docs/decision-log.md` 编号。回退：若去掉 `BK` 板块路径，只需删 `AutoLinkSource.industryBk` 分支，行业映射（`industry_map`）不受影响。
