@@ -1,6 +1,6 @@
 # v0.10 现金与仓位比例（cash-position）— 任务（tasks）
 
-> 状态：**进行中（4/9，Wave 1 任务 1.1–1.3 与 Wave 2 任务 2.1 已完成）**，2027-01-02。
+> 状态：**进行中（5/9，Wave 1 任务 1.1–1.3 与 Wave 2 任务 2.1–2.2 已完成）**，2027-01-02。
 > 前置：`v0.9-portfolio-cockpit` / `v1.0-ux-craft` 已交付；不依赖 `v1.1-valuation-autolink` 实施顺序（本 spec 不改表结构）。
 > 执行约定：中文路径 Flutter 命令按 `.kiro/steering/tech.md` 走 `subst X:` 或 `tools/build_windows.ps1`；`app/lib` 用 `package:material_ui/material_ui.dart`，禁止 `SnackBar(`（统一 `showTopToast`）；`Wrap` 内输入框/下拉必须有界宽；不新增依赖、不改计算口径与 Drift schema。
 > 进度核对：`pwsh -NoProfile -File <kiro-project-manager>/scripts/check-spec.ps1 -SpecDir .kiro/specs/v0.10-cash-position`
@@ -25,7 +25,7 @@
   _Requirements: 3.4, 4.1_
   - 控制器测试：保存后 revision 增、toast 文案正确、未触发任何 job/同步；异常路径不修改原配置。
 
-- [ ] 2.2 新增 `app/lib/src/widgets/cash_dialog.dart`（`CashDialog` / `showCashDialog`）：日期（`Key('cash-asof')`，默认今天 + 今天快捷）、明细行（名称/类型/金额/备注/删除，有界宽）、加一条（`Key('cash-add-item')`）、清空（`Key('cash-clear')` 二次确认）、实时合计与错误列表、保存禁用逻辑（`Key('cash-save')`）、取消
+- [x] 2.2 新增 `app/lib/src/widgets/cash_dialog.dart`（`CashDialog` / `showCashDialog`）：日期（`Key('cash-asof')`，默认今天 + 今天快捷）、明细行（名称/类型/金额/备注/删除，有界宽）、加一条（`Key('cash-add-item')`）、清空（`Key('cash-clear')` 二次确认）、实时合计与错误列表、保存禁用逻辑（`Key('cash-save')`）、取消
   _Requirements: 3.4, 3.5_
   - `app/test/cash_dialog_test.dart`：预填、增删行、类型切换、实时合计、非法日期/负金额/重名报错并禁用保存、保存成功关闭与 toast、清空二次确认、取消不改配置、800×600 不溢出。
 
