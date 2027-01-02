@@ -302,7 +302,7 @@ class _ParamsPageState extends State<ParamsPage> {
                       labelText: s.label,
                       helperText: _showCodeName ? '${s.hint}${s.hint.isEmpty ? '' : ' · '}${s.key}' : (s.hint.isEmpty ? null : s.hint),
                       helperMaxLines: 2,
-                      helperStyle: TextStyle(fontSize: 10, color: _showCodeName ? cs.outline : cs.onSurfaceVariant),
+                      helperStyle: Theme.of(context).textTheme.bodySmall?.copyWith(color: _showCodeName ? cs.outline : cs.onSurfaceVariant),
                       isDense: true,
                       border: const OutlineInputBorder(),
                     ),

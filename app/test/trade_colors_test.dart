@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:grid_trade_app/src/format.dart';
 import 'package:grid_trade_app/src/pages/about_page.dart';
+import 'package:grid_trade_app/src/theme/tokens.dart';
 import 'package:grid_trade_app/src/trade_colors.dart';
 import 'package:grid_trade_app/src/ui_settings.dart';
 import 'package:material_ui/material_ui.dart';
@@ -52,7 +53,7 @@ void main() {
       expect(StatusColors.goodBg, const Color(0xFFE8F3EC));
       expect(StatusColors.watchFg, const Color(0xFF8A5A00));
       expect(StatusColors.watchBg, const Color(0xFFFBF1DE));
-      expect(StatusColors.warnFg, const Color(0xFFA63A2B));
+      expect(StatusColors.warnFg, const Color(0xFF9C2B4E));
       expect(StatusColors.warnBg, const Color(0xFFF7E8E6));
     });
   });
@@ -179,7 +180,7 @@ void main() {
 
   test('涨跌 / 状态色字面量只允许出现在 trade_colors.dart（需求 1.2 兜底）', () {
     // v1.2：语义色字面量只允许出现在 trade_colors.dart / theme/tokens.dart（唯一事实源）。
-    const guarded = ['0xFF1B5E20', '0xFF2E7D32', '0xFFC62828', '0xFFD32F2F', '0xFF8A5300', '0xFFFFF4E5', '0xFFB4541F', '0xFF2E7D4F', '0xFFA63A2B', '0xFF1F6B45', '0xFF8A5A00'];
+    const guarded = ['0xFF1B5E20', '0xFF2E7D32', '0xFFC62828', '0xFFD32F2F', '0xFF8A5300', '0xFFFFF4E5', '0xFFB4541F', '0xFF2E7D4F', '0xFF9C2B4E', '0xFF1F6B45', '0xFF8A5A00'];
     final hits = <String>[];
     for (final f in Directory('lib').listSync(recursive: true).whereType<File>()) {
       if (!f.path.endsWith('.dart') || f.path.endsWith('trade_colors.dart') || f.path.endsWith('tokens.dart')) continue;
@@ -189,6 +190,46 @@ void main() {
       }
     }
     expect(hits, isEmpty, reason: '硬编码了语义色字面量（应改用 TradeColors / StatusColors）：$hits');
+  });
+
+  test('v1.2：app/lib 页面与组件不再出现 fontSize 字面量（theme/ 除外）', () {
+    final hits = <String>[];
+    for (final f in Directory('lib').listSync(recursive: true).whereType<File>()) {
+      if (!f.path.endsWith('.dart')) continue;
+      if (f.path.replaceAll(r'\', '/').contains('lib/src/theme/')) continue;
+      if (f.path.endsWith('trade_colors.dart')) continue;
+      final src = f.readAsStringSync();
+      if (RegExp(r'fontSize:\s*\d').hasMatch(src)) hits.add(f.path);
+    }
+    expect(hits, isEmpty, reason: '仍有 fontSize 字面量（应改用 textTheme 档位）：$hits');
+  });
+
+  group('v1.2 设计系统断言（需求 2.1 / 2.3 / 2.4）', () {
+    test('「涨」与「预警」不同色且色相分离 ≥ 20°', () {
+      expect(V2Colors.up, isNot(V2Colors.warn));
+      expect(hueDistance(V2Colors.up, V2Colors.warn), greaterThanOrEqualTo(20));
+    });
+
+    test('9 对前景/背景对比度 ≥ 4.5:1', () {
+      final pairs = <String, List<Color>>{
+        'text / surface': [V2Colors.text, V2Colors.surface],
+        'textSecondary / surface': [V2Colors.textSecondary, V2Colors.surface],
+        'textSecondary / bg': [V2Colors.textSecondary, V2Colors.bg],
+        'primary / surface': [V2Colors.primary, V2Colors.surface],
+        'onPrimary / primary': [V2Colors.onPrimary, V2Colors.primary],
+        'up / surface': [V2Colors.up, V2Colors.surface],
+        'down / surface': [V2Colors.down, V2Colors.surface],
+        'warn / warnSoft': [V2Colors.warn, V2Colors.warnSoft],
+        'good / goodSoft': [V2Colors.good, V2Colors.goodSoft],
+        'watch / watchSoft': [V2Colors.watch, V2Colors.watchSoft],
+      };
+      final bad = <String>[];
+      pairs.forEach((name, pair) {
+        final r = contrastRatio(pair[0], pair[1]);
+        if (r < 4.5) bad.add('$name = ${r.toStringAsFixed(2)}');
+      });
+      expect(bad, isEmpty, reason: '对比度不足：$bad');
+    });
   });
 
   group('数字展示规范（需求 8.5）', () {

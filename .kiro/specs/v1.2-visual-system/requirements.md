@@ -21,7 +21,7 @@
 
 **验收标准**
 
-1.1 新增 `app/lib/src/theme/tokens.dart`：定义 primitive / semantic 两层颜色常量（`bg #F6F7F9`、`surface #FFFFFF`、`surfaceAlt #EDEFF3`、`border #D7E0EA`、`borderStrong #C6D0DB`、`text #16181D`、`textSecondary #5B6570`、`primary #4475A7`、`primaryPressed #2F5883`、`up #B4541F`、`down #2E7D4F`、`warn #A63A2B`、`watch #8A5A00`、`good #1F6B45`、`flat #5B6570` 及各 `*Soft` 底）、间距 6 档（4/8/12/16/24/32）、圆角 3 档（4/8/999）、字号 6 档（30/20/15/14/12/11）。**不引入 `ThemeExtension`**（遵守 DEC-012，见 DEC-042）。
+1.1 新增 `app/lib/src/theme/tokens.dart`：定义 primitive / semantic 两层颜色常量（`bg #F6F7F9`、`surface #FFFFFF`、`surfaceAlt #EDEFF3`、`border #D7E0EA`、`borderStrong #C6D0DB`、`text #16181D`、`textSecondary #5B6570`、`primary #4475A7`、`primaryPressed #2F5883`、`up #B4541F`、`down #2E7D4F`、`warn #9C2B4E`、`watch #8A5A00`、`good #1F6B45`、`flat #5B6570` 及各 `*Soft` 底）、间距 6 档（4/8/12/16/24/32）、圆角 3 档（4/8/999）、字号 6 档（30/20/15/14/12/11）。**不引入 `ThemeExtension`**（遵守 DEC-012，见 DEC-042）。
 
 1.2 新增 `app/lib/src/theme/app_theme.dart` 的 `appTheme({Brightness brightness = Brightness.light})`：返回完整 `ThemeData`（`colorScheme` 由 token 显式构造，不用 `fromSeed`；`textTheme` 6 档 + `fontFamilyFallback: ['Segoe UI', 'Microsoft YaHei UI']`；`cardTheme`/`inputDecorationTheme`/`filledButtonTheme`/`outlinedButtonTheme`/`textButtonTheme`/`tabBarTheme`/`dividerTheme`/`tooltipTheme` 按设计系统 §4 设置；全局 `FontFeature.tabularFigures()`）。
 
@@ -37,7 +37,7 @@
 
 2.1 `TradeColors`：`up = #B4541F`（赭石）、`down = #2E7D4F`（苔绿）、`upBg = #FBEEE6`、`downBg = #E9F3EC`；`intl` 方案仍只做对调；`forValue(0/null)` 仍用 `flat`。
 
-2.2 `StatusColors`：`goodFg = #1F6B45` / `goodBg = #E8F3EC`、`watchFg = #8A5A00` / `watchBg = #FBF1DE`、`warnFg = #A63A2B` / `warnBg = #F7E8E6`、`infoFg = #1565C0`；**`up` 与 `warn` 色相不同**（ΔH ≥ 20°），并写成可执行断言。
+2.2 `StatusColors`：`goodFg = #1F6B45` / `goodBg = #E8F3EC`、`watchFg = #8A5A00` / `watchBg = #FBF1DE`、`warnFg = #9C2B4E` / `warnBg = #F7E8E6`、`infoFg = #1565C0`；**`up` 与 `warn` 色相不同**（ΔH ≥ 20°），并写成可执行断言。
 
 2.3 `app/test/trade_colors_test.dart:51-56` 的 6 条 hex 断言按新值更新（这是**预期变更**，在提交说明与 DEC-040 中写明，不得当作「改测试凑绿」）；新增 1 条用例校验 `up` 与 `warn` 不同色、且状态四色对比度 ≥ 4.5:1（用纯 Dart 相对亮度函数计算，不引依赖）。
 

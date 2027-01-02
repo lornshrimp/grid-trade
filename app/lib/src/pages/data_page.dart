@@ -833,7 +833,7 @@ class _DataPageState extends State<DataPage> {
                   DataCell(Text('${r.skippedManual}')),
                   DataCell(Text(
                     r.ok ? '成功' : '失败',
-                    style: TextStyle(fontSize: 12, color: r.ok ? cs.primary : cs.error, fontWeight: FontWeight.w600),
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(color: r.ok ? cs.primary : cs.error, fontWeight: FontWeight.w600),
                   )),
                   DataCell(ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 320),
@@ -1146,7 +1146,7 @@ class _DataPageState extends State<DataPage> {
                             (TradeSource.migrated, '历史迁移 ${data.tradeCounts[TradeSource.migrated] ?? 0}'),
                           ])
                             FilterChip(
-                              label: Text(opt.$2, style: const TextStyle(fontSize: 12)),
+                              label: Text(opt.$2, style: Theme.of(context).textTheme.bodySmall),
                               selected: _tradeFilter == opt.$1,
                               onSelected: busy ? null : (_) => _setTradeFilter(opt.$1),
                             ),
@@ -1156,7 +1156,7 @@ class _DataPageState extends State<DataPage> {
                               avatar: const Icon(Icons.filter_alt_outlined, size: 16),
                               label: Text(
                                 '筛选：${[?_tradeDate, ?_tradeCode].join(' · ')}',
-                                style: const TextStyle(fontSize: 12),
+                                style: Theme.of(context).textTheme.bodySmall,
                               ),
                               onDeleted: busy ? null : _clearTradeFocus,
                             ),
@@ -1234,7 +1234,7 @@ class _DataPageState extends State<DataPage> {
                           for (final e in data.counts.entries)
                             Chip(
                               visualDensity: VisualDensity.compact,
-                              label: Text('${_tableLabel(e.key)}  ${_thousand(e.value)}', style: const TextStyle(fontSize: 12)),
+                              label: Text('${_tableLabel(e.key)}  ${_thousand(e.value)}', style: Theme.of(context).textTheme.bodySmall),
                             ),
                         ],
                       ),
@@ -1295,7 +1295,7 @@ class _DataPageState extends State<DataPage> {
                               decoration: InputDecoration(
                                 labelText: '备份口令（至少 6 位）',
                                 helperText: '只用于加密/解密，不保存；忘记口令将无法恢复',
-                                helperStyle: const TextStyle(fontSize: 10),
+                                helperStyle: Theme.of(context).textTheme.bodySmall,
                                 isDense: true,
                                 border: const OutlineInputBorder(),
                                 suffixIcon: IconButton(
@@ -1879,7 +1879,7 @@ class _DataPageState extends State<DataPage> {
                 DataCell(Text('${r.trade.amount > 0 ? '+' : ''}${fmtNum(r.trade.amount)}')),
                 DataCell(Text(
                   r.sourceLabel,
-                  style: TextStyle(fontSize: 12, color: r.deletable ? cs.primary : null, fontWeight: r.deletable ? FontWeight.w600 : null),
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(color: r.deletable ? cs.primary : null, fontWeight: r.deletable ? FontWeight.w600 : null),
                 )),
                 DataCell(r.deletable
                     ? Row(

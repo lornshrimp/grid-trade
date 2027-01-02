@@ -212,7 +212,7 @@ class _Section extends StatelessWidget {
                 if (highlighted)
                   Chip(
                     visualDensity: VisualDensity.compact,
-                    label: const Text('你刚问的', style: TextStyle(fontSize: 11)),
+                    label: Text('你刚问的', style: Theme.of(context).textTheme.labelSmall),
                     padding: EdgeInsets.zero,
                   ),
               ],

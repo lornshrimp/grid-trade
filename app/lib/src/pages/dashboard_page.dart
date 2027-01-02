@@ -738,7 +738,7 @@ class _DashboardPageState extends State<DashboardPage> {
                       DataCell(Text(v.code)),
                       DataCell(Text(v.name ?? '—')),
                       DataCell(Text('${v.investType ?? '—'} / ${v.investWay ?? '—'}')),
-                      DataCell(_sourceChip(v)),
+                      DataCell(_sourceChip(context, v)),
                       DataCell(Text(v.isHeld ? fmtQty(v.heldQty) : '—')),
                       DataCell(_removeCell(v)),
                     ]),
@@ -751,17 +751,18 @@ class _DashboardPageState extends State<DashboardPage> {
     );
   }
 
-  Widget _sourceChip(TrackedInstrumentView v) {
+  Widget _sourceChip(BuildContext context, TrackedInstrumentView v) {
+    final labelStyle = Theme.of(context).textTheme.labelSmall;
     if (v.isHeld) {
-      return const Chip(
-        avatar: Icon(Icons.lock_outline, size: 14),
-        label: Text('持仓中·锁定', style: TextStyle(fontSize: 11)),
+      return Chip(
+        avatar: const Icon(Icons.lock_outline, size: 14),
+        label: Text('持仓中·锁定', style: labelStyle),
         visualDensity: VisualDensity.compact,
         padding: EdgeInsets.zero,
       );
     }
-    return const Chip(
-      label: Text('手动添加', style: TextStyle(fontSize: 11)),
+    return Chip(
+      label: Text('手动添加', style: labelStyle),
       visualDensity: VisualDensity.compact,
       padding: EdgeInsets.zero,
     );
@@ -934,7 +935,7 @@ class _DashboardPageState extends State<DashboardPage> {
                           DataCell(Text(fmtQty(d.dec.buyOrderQty))),
                           DataCell(Text(fmtQty(d.dec.sellOrderQty))),
                           DataCell(_tags(d.dec)),
-                          DataCell(byCode[d.code] == null ? const Text('—') : _sourceChip(byCode[d.code]!)),
+                          DataCell(byCode[d.code] == null ? const Text('—') : _sourceChip(context, byCode[d.code]!)),
                           DataCell(byCode[d.code] == null ? const Text('—') : _removeCell(byCode[d.code]!)),
                         ],
                       ),
@@ -1079,7 +1080,7 @@ class _DashboardPageState extends State<DashboardPage> {
               decoration: BoxDecoration(color: items[i].$2, borderRadius: BorderRadius.circular(6)),
               child: Text(
                 items[i].$1,
-                style: TextStyle(fontSize: 11, height: 1.2, fontWeight: FontWeight.w500, color: items[i].$3),
+                style: Theme.of(context).textTheme.labelSmall?.copyWith(height: 1.2, fontWeight: FontWeight.w500, color: items[i].$3),
               ),
             ),
           ),

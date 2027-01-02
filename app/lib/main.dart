@@ -98,29 +98,28 @@ class _DatabaseBootstrapAppState extends State<DatabaseBootstrapApp> {
           return MaterialApp(
             title: kAppName,
             debugShowCheckedModeBanner: false,
-            theme: ThemeData(
-              colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF1F5F8B)),
-              useMaterial3: true,
-            ),
+            theme: appTheme(),
             home: Scaffold(
-              body: Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(32),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(Icons.lock_outline, size: 48),
-                      const SizedBox(height: 16),
-                      const Text('无法打开加密数据库', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
-                      const SizedBox(height: 12),
-                      SelectableText(redactErrorMessage(snap.error), textAlign: TextAlign.center),
-                      const SizedBox(height: 20),
-                      FilledButton.icon(
-                        onPressed: _retry,
-                        icon: const Icon(Icons.refresh),
-                        label: const Text('重试'),
-                      ),
-                    ],
+              body: Builder(
+                builder: (context) => Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(32),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.lock_outline, size: 48),
+                        const SizedBox(height: 16),
+                        Text('无法打开加密数据库', style: Theme.of(context).textTheme.headlineSmall),
+                        const SizedBox(height: 12),
+                        SelectableText(redactErrorMessage(snap.error), textAlign: TextAlign.center),
+                        const SizedBox(height: 20),
+                        FilledButton.icon(
+                          onPressed: _retry,
+                          icon: const Icon(Icons.refresh),
+                          label: const Text('重试'),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -433,7 +432,7 @@ class _AppShellState extends State<AppShell> {
                             MaterialPageRoute<void>(builder: (_) => AboutPage(dbPath: widget.dbPath)),
                           ),
                         ),
-                        Text(kAppVersionLabel, style: const TextStyle(fontSize: 11, color: V2Colors.textSecondary)),
+                        Text(kAppVersionLabel, style: Theme.of(context).textTheme.labelSmall?.copyWith(color: V2Colors.textSecondary)),
                       ],
                     ),
                   ),

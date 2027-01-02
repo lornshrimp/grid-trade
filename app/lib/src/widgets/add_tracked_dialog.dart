@@ -165,8 +165,8 @@ class _AddTrackedDialogState extends State<AddTrackedDialog> {
             style: tt.bodySmall,
           ),
           trailing: added
-              ? const Chip(
-                  label: Text('已追踪', style: TextStyle(fontSize: 11)),
+              ? Chip(
+                  label: Text('已追踪', style: Theme.of(context).textTheme.labelSmall),
                   visualDensity: VisualDensity.compact,
                   padding: EdgeInsets.zero,
                 )

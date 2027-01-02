@@ -14,6 +14,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../app_controller.dart';
 import '../format.dart';
+import '../theme/tokens.dart';
 import '../widgets/top_toast.dart';
 
 /// 向导完成后返回给数据管理页的结果。
@@ -349,7 +350,7 @@ class _ImportMappingPageState extends State<ImportMappingPage> {
             backgroundColor: active ? cs.primary : (done ? cs.primaryContainer : cs.surfaceContainerHighest),
             child: done
                 ? Icon(Icons.check, size: 14, color: cs.onPrimaryContainer)
-                : Text('${i + 1}', style: TextStyle(fontSize: 12, color: active ? cs.onPrimary : cs.outline)),
+                : Text('${i + 1}', style: Theme.of(context).textTheme.bodySmall?.copyWith(color: active ? cs.onPrimary : cs.outline)),
           ),
           const SizedBox(width: 6),
           Text(labels[i], style: tt.bodyMedium?.copyWith(color: color, fontWeight: active ? FontWeight.w600 : FontWeight.normal)),
@@ -389,12 +390,12 @@ class _ImportMappingPageState extends State<ImportMappingPage> {
             Expanded(
               child: Text(
                 _buildMapping().validationErrors.first,
-                style: TextStyle(color: cs.error, fontSize: 12),
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(color: cs.error),
               ),
             )
           else if (_step == 2 && preview != null && preview.rows.isNotEmpty)
             Expanded(
-              child: Text('将导入 ${preview.rows.length} 行，跳过 ${preview.errors.length} 行', style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
+              child: Text('将导入 ${preview.rows.length} 行，跳过 ${preview.errors.length} 行', style: Theme.of(context).textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
             )
           else
             const Spacer(),
@@ -627,7 +628,7 @@ class _ImportMappingPageState extends State<ImportMappingPage> {
       for (final s in shared)
         Padding(
           padding: const EdgeInsets.only(top: 4),
-          child: Text(s, style: tt.bodySmall?.copyWith(color: Colors.orange.shade800)),
+          child: Text(s, style: tt.bodySmall?.copyWith(color: V2Colors.watch)),
         ),
       const SizedBox(height: 18),
       Text('方向来源', style: tt.titleSmall),
@@ -684,10 +685,10 @@ class _ImportMappingPageState extends State<ImportMappingPage> {
       if (preview != null) ...[
         const SizedBox(height: 14),
         if (preview.qtySignFilled)
-          _note(context, '数量列全为正：已按方向补符号（买入为正、卖出为负）入库。', Colors.blue.shade700),
+          _note(context, '数量列全为正：已按方向补符号（买入为正、卖出为负）入库。', V2Colors.info),
         if (preview.amountFlipped)
-          _note(context, '金额口径是交易视角：买卖行金额已翻转（买入为负、卖出为正），股息 / 红利税不翻转。', Colors.blue.shade700),
-        for (final w in preview.consistencyWarnings) _note(context, w, Colors.orange.shade800),
+          _note(context, '金额口径是交易视角：买卖行金额已翻转（买入为负、卖出为正），股息 / 红利税不翻转。', V2Colors.info),
+        for (final w in preview.consistencyWarnings) _note(context, w, V2Colors.watch),
         const SizedBox(height: 6),
         _samplesCard(context, preview),
         if (preview.totalRows > 0)
@@ -791,7 +792,7 @@ class _ImportMappingPageState extends State<ImportMappingPage> {
                         if (isAuto) '按别名自动匹配',
                         if (usedElsewhere.isNotEmpty) '该列已用于：${usedElsewhere.join('、')}',
                       ].join(' · '),
-                      style: tt.labelSmall?.copyWith(color: usedElsewhere.isNotEmpty ? Colors.orange.shade800 : cs.primary),
+                      style: tt.labelSmall?.copyWith(color: usedElsewhere.isNotEmpty ? V2Colors.watch : cs.primary),
                     ),
                   ),
               ],
@@ -873,7 +874,7 @@ class _ImportMappingPageState extends State<ImportMappingPage> {
           Text('将导入 ${rows.length} 行', style: tt.titleMedium?.copyWith(color: cs.primary)),
           Text('跳过 ${errors.length} 行', style: tt.titleMedium?.copyWith(color: errors.isEmpty ? cs.onSurfaceVariant : cs.error)),
           if (preview.otherCount > 0)
-            Text('其中「其他」${preview.otherCount} 行（不计入持仓，请确认方向列）', style: tt.bodyMedium?.copyWith(color: Colors.orange.shade800)),
+            Text('其中「其他」${preview.otherCount} 行（不计入持仓，请确认方向列）', style: tt.bodyMedium?.copyWith(color: V2Colors.watch)),
         ],
       ),
       if (errors.isNotEmpty) ...[
@@ -888,7 +889,7 @@ class _ImportMappingPageState extends State<ImportMappingPage> {
       for (final w in preview.consistencyWarnings)
         Padding(
           padding: const EdgeInsets.only(top: 4),
-          child: Text('· $w', style: tt.bodySmall?.copyWith(color: Colors.orange.shade800)),
+          child: Text('· $w', style: tt.bodySmall?.copyWith(color: V2Colors.watch)),
         ),
       const SizedBox(height: 12),
       Text('前 10 行解析结果（工作表「${mapping.sheetName}」· 表头第 ${mapping.headerRowIndex} 行）', style: tt.bodySmall),

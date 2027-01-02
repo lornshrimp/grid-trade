@@ -640,7 +640,7 @@ class _BacktestPageState extends State<BacktestPage> {
                       children: [
                         for (final code in visibleCodes)
                           FilterChip(
-                            label: Text('$code ${_names[code] ?? ''}', style: const TextStyle(fontSize: 11)),
+                            label: Text('$code ${_names[code] ?? ''}', style: Theme.of(context).textTheme.labelSmall),
                             selected: _selected.contains(code),
                             visualDensity: VisualDensity.compact,
                             onSelected: (on) => setState(() {
@@ -664,7 +664,7 @@ class _BacktestPageState extends State<BacktestPage> {
             children: [
               for (final code in preview)
                 Chip(
-                  label: Text('$code ${_names[code] ?? ''}', style: const TextStyle(fontSize: 11)),
+                  label: Text('$code ${_names[code] ?? ''}', style: Theme.of(context).textTheme.labelSmall),
                   visualDensity: VisualDensity.compact,
                 ),
             ],
@@ -786,7 +786,7 @@ class _BacktestPageState extends State<BacktestPage> {
             ),
             Text(
               '取消后立即停止计算，当前结果不会保存。',
-              style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant, fontSize: 11),
+              style: tt.labelSmall?.copyWith(color: cs.onSurfaceVariant),
             ),
           ],
         ),

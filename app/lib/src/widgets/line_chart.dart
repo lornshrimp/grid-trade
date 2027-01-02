@@ -120,7 +120,7 @@ class _LineChartState extends State<LineChart> {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final tt = Theme.of(context).textTheme;
-    final textStyle = tt.bodySmall ?? const TextStyle(fontSize: 11);
+    final textStyle = tt.labelSmall ?? const TextStyle();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -199,7 +199,7 @@ class _LineChartState extends State<LineChart> {
     final onRight = anchorX < width * 0.6;
     final fg = cs.onInverseSurface;
     final rows = <Widget>[
-      Text('${widget.tooltipLabel} ${widget.labels[index]}', style: TextStyle(fontSize: 11, color: fg, fontWeight: FontWeight.w600)),
+      Text('${widget.tooltipLabel} ${widget.labels[index]}', style: Theme.of(context).textTheme.labelSmall?.copyWith(color: fg, fontWeight: FontWeight.w600)),
       for (final s in widget.series)
         if (index < s.values.length)
           Padding(
@@ -211,7 +211,7 @@ class _LineChartState extends State<LineChart> {
                 const SizedBox(width: 4),
                 Text(
                   '${s.name} ${s.values[index] == null ? '—' : _fmtValue(s.values[index]!)}',
-                  style: TextStyle(fontSize: 11, color: fg),
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(color: fg),
                 ),
               ],
             ),
@@ -233,7 +233,7 @@ class _LineChartState extends State<LineChart> {
                   color: m.color ?? fg,
                 ),
                 const SizedBox(width: 3),
-                Text(m.label, style: TextStyle(fontSize: 11, color: fg)),
+                Text(m.label, style: Theme.of(context).textTheme.labelSmall?.copyWith(color: fg)),
               ],
             ),
           ),

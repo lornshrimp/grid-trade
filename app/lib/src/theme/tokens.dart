@@ -23,7 +23,7 @@ abstract final class V2Colors {
   static const Color blue700 = Color(0xFF2F5883);
   static const Color rust600 = Color(0xFFB4541F);
   static const Color moss600 = Color(0xFF2E7D4F);
-  static const Color plum600 = Color(0xFFA63A2B);
+  static const Color plum600 = Color(0xFF9C2B4E);
   static const Color amber700 = Color(0xFF8A5A00);
   static const Color pine600 = Color(0xFF1F6B45);
 
@@ -53,6 +53,11 @@ abstract final class V2Colors {
   static const Color watch = amber700;
   static const Color good = pine600;
   static const Color info = Color(0xFF1565C0);
+  /// 信息类浅底（建底仓、提示条），比 `upSoft` 更冷，避免与「涨」混淆。
+  static const Color blue50 = Color(0xFFE3F2FD);
+
+  /// 图表分类色：主色之外的第 4 序列（MA84 等），中性紫，与 `warn`/`up` 明确区分。
+  static const Color chartSeries4 = Color(0xFF6A1B9A);
 
   static const Color upSoft = Color(0xFFFBEEE6);
   static const Color downSoft = Color(0xFFE9F3EC);

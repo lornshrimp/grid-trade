@@ -703,7 +703,7 @@ class _PortfolioPageState extends State<PortfolioPage> {
               height: 22,
               alignment: Alignment.center,
               decoration: BoxDecoration(color: bg, shape: BoxShape.circle),
-              child: Text(check.level.icon, style: TextStyle(fontSize: 12, color: fg, fontWeight: FontWeight.w700)),
+              child: Text(check.level.icon, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: fg, fontWeight: FontWeight.w700)),
             ),
             const SizedBox(width: 10),
             Expanded(

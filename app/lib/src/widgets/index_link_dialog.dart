@@ -420,12 +420,12 @@ class _LinkEditDialogState extends State<_LinkEditDialog> {
             TextField(
               controller: _ratio,
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 labelText: '参考比例（0–10，如 0.8）',
                 helperText: '留空表示未设置（计算时按 0 处理）',
-                helperStyle: TextStyle(fontSize: 10),
+                helperStyle: Theme.of(context).textTheme.bodySmall,
                 isDense: true,
-                border: OutlineInputBorder(),
+                border: const OutlineInputBorder(),
               ),
             ),
             if (_error != null) ...[

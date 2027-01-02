@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../app_controller.dart';
 import '../format.dart';
+import '../theme/tokens.dart';
 import '../trade_colors.dart';
 import '../ui_settings.dart';
 import '../widgets/line_chart.dart';
@@ -689,7 +690,7 @@ class _ReviewPageState extends State<ReviewPage> {
               ChartSeries('收盘价（前复权）', _marketData!.close, cs.primary),
               ChartSeries('MA7', _marketData!.ma7, cs.tertiary),
               ChartSeries('MA28', _marketData!.ma28, cs.secondary),
-              ChartSeries('MA84', _marketData!.ma84, const Color(0xFF6A1B9A), dashed: true), // 中性分类色（不再是 error 红）
+              ChartSeries('MA84', _marketData!.ma84, V2Colors.chartSeries4, dashed: true), // 中性分类色（不再是 error 红）
               ChartSeries('MA120', _marketData!.ma120, cs.outline, dashed: true),
               ChartSeries('MA250', _marketData!.ma250, cs.onSurfaceVariant, dashed: true),
             ],
@@ -753,7 +754,7 @@ class _ReviewPageState extends State<ReviewPage> {
                           ? const Text('—')
                           : Wrap(
                               spacing: 4,
-                              children: [for (final p in r.klinePatterns) Chip(label: Text(p, style: const TextStyle(fontSize: 11)), visualDensity: VisualDensity.compact, materialTapTargetSize: MaterialTapTargetSize.shrinkWrap)],
+                              children: [for (final p in r.klinePatterns) Chip(label: Text(p, style: Theme.of(context).textTheme.labelSmall), visualDensity: VisualDensity.compact, materialTapTargetSize: MaterialTapTargetSize.shrinkWrap)],
                             ),
                     ),
                     DataCell(Text(r.indexName ?? '—')),

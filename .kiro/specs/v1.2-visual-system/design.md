@@ -36,7 +36,7 @@ ThemeData appTheme({Brightness brightness = Brightness.light}) {
     onSurfaceVariant: V2Colors.textSecondary, // #5B6570
     outline: V2Colors.border,         // #D7E0EA
     outlineVariant: V2Colors.borderStrong, // #C6D0DB
-    error: V2Colors.warn,             // #A63A2B
+    error: V2Colors.warn,             // #9C2B4E
     onError: Colors.white,
     surfaceContainerLowest: V2Colors.surface,
     surfaceContainerLow: V2Colors.bg, // #F6F7F9
@@ -83,7 +83,7 @@ ThemeData appTheme({Brightness brightness = Brightness.light}) {
 | --- | --- | --- | --- |
 | `up` | `#B4541F` 赭石 | 4.97:1 | 涨、正收益、买入 |
 | `down` | `#2E7D4F` 苔绿 | 5.05:1 | 跌、负收益、卖出 |
-| `warn` | `#A63A2B` 绛紫 | 6.44:1 | 预警、需要处理 |
+| `warn` | `#9C2B4E` 绛紫 | 7.32:1 | 预警、需要处理 |
 | `watch` | `#8A5A00` 土黄 | 5.93:1 | 留意 |
 | `good` | `#1F6B45` 松绿 | 6.47:1 | 良好 |
 | `flat` | `#5B6570` | 5.93:1 | 0 / 缺失 |
@@ -129,7 +129,7 @@ ThemeData appTheme({Brightness brightness = Brightness.light}) {
 
 ## 8. 冲突与决策（见 `docs/decision-log.md`）
 
-- **DEC-040**：方向 A 选定（`#4475A7` / `#B4541F` / `#A63A2B`）；暗色本轮不启用。
+- **DEC-040**：方向 A 选定（`#4475A7` / `#B4541F` / `#9C2B4E`）；暗色本轮不启用。
 - **DEC-041**：`v0.10-cash-position` AC 3.1 的「与现状逐项一致」改为「信息项一致」。
 - **DEC-042**：继续不用 `ThemeExtension`（与 DEC-012 一致）。
 

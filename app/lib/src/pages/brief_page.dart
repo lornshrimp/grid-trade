@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 import '../app_controller.dart';
 import '../format.dart';
 import '../nav.dart';
+import '../theme/tokens.dart';
 import '../trade_colors.dart';
 import '../ui_settings.dart';
 import '../widgets/portfolio_snapshot_bar.dart';
@@ -409,13 +410,13 @@ class _BriefPageState extends State<BriefPage> {
     final (Color bg, Color fg) = switch (k) {
       ActionKind.buy => (trade.upBg, trade.up),
       ActionKind.sell => (trade.downBg, trade.down),
-      ActionKind.buildBase => (const Color(0xFFE3F2FD), StatusColors.infoFg),
-      ActionKind.none => (const Color(0xFFEEEEEE), const Color(0xFF616161)),
+      ActionKind.buildBase => (V2Colors.blue50, V2Colors.info),
+      ActionKind.none => (V2Colors.surfaceAlt, V2Colors.textSecondary),
     };
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
       decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(10)),
-      child: Text(k.label, style: TextStyle(fontSize: 12, color: fg)),
+      child: Text(k.label, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: fg)),
     );
   }
 

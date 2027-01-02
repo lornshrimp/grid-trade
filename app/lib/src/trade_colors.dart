@@ -41,7 +41,7 @@ class TradeColors {
   /// 0 或缺失值的中性色。
   final Color flat;
 
-  // v1.2（DEC-040）：赭石 / 苔绿——与「预警」的绛紫红（#A63A2B）色相分离。
+  // v1.2（DEC-040）：赭石 / 苔绿——与「预警」的绛紫红（#9C2B4E）色相分离。
   static const Color _red = Color(0xFFB4541F);
   static const Color _green = Color(0xFF2E7D4F);
   static const Color _redBg = Color(0xFFFBEEE6);
@@ -74,7 +74,7 @@ abstract final class StatusColors {
 
   /// 预警 / 过期（绛紫红，与「涨」的赭石 #B4541F 色相分离）。
   static const Color warnBg = Color(0xFFF7E8E6);
-  static const Color warnFg = Color(0xFFA63A2B);
+  static const Color warnFg = Color(0xFF9C2B4E);
 
   /// 中性信息（蓝）。
   static const Color infoFg = Color(0xFF1565C0);

@@ -27,6 +27,9 @@ void showTopToast(
   final cs = Theme.of(context).colorScheme;
   final bg = isError ? cs.errorContainer : cs.inverseSurface;
   final fg = isError ? cs.onErrorContainer : cs.onInverseSurface;
+  // v1.2：Toast 挂在 root overlay 上，页面销毁后 builder 可能被重建；
+  // 提前把文字样式取好（不依赖已失活的 context），否则会抛「deactivated ancestor」。
+  final textStyle = Theme.of(context).textTheme.bodySmall?.copyWith(color: fg);
   final hasAction = actionLabel != null && onAction != null;
 
   late OverlayEntry entry;
@@ -43,7 +46,7 @@ void showTopToast(
 
   entry = OverlayEntry(
     builder: (_) => Positioned(
-      top: 18,
+      top: 56,
       left: 24,
       right: 24,
       child: IgnorePointer(
@@ -52,7 +55,7 @@ void showTopToast(
           child: Material(
             color: bg,
             elevation: 6,
-            borderRadius: BorderRadius.circular(20),
+            borderRadius: BorderRadius.circular(8),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
               child: Row(
@@ -65,7 +68,7 @@ void showTopToast(
                       text,
                       maxLines: 3,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 12.5, color: fg),
+                      style: textStyle,
                     ),
                   ),
                   if (hasAction) ...[
