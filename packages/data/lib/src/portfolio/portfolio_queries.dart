@@ -26,6 +26,7 @@ import '../ledger/trade_ledger.dart'
     show TradeLedgerQueries, TradeRowView, tradeSourceLabel, tradeSourceOf;
 import 'freshness.dart';
 import 'pnl_audit.dart';
+import 'cash.dart';
 
 export 'freshness.dart';
 export 'pnl_audit.dart';
@@ -205,6 +206,11 @@ class PortfolioSnapshot {
     required this.cumulativeTotalPnl,
     required this.firstTradeDate,
     required this.unpricedCount,
+    this.cashBalance,
+    this.totalAssets,
+    this.positionRatio,
+    this.cashRatio,
+    this.cashAsOf,
   });
 
   /// 持仓日（`fact_position_daily` 最新日期）；库空时为 null。
@@ -243,6 +249,29 @@ class PortfolioSnapshot {
 
   /// 完全没有行情的持仓只数（市值不可算）。
   final int unpricedCount;
+
+  // ── 现金与仓位比例（v0.10-cash-position，全部可选）────────────────────────
+  //
+  // 口径边界（design.md §3.2）：现金只派生这 5 个展示字段；不进入 TWR、浮盈、
+  // 健康度、今日变化、决策与回测。未配置现金时全部为 null。
+
+  /// 手工录入的现金余额合计；未配置（或坏配置）为 null。
+  final double? cashBalance;
+
+  /// 含现金总资产 = [marketValue] + [cashBalance]。
+  final double? totalAssets;
+
+  /// 仓位比例 = [marketValue] ÷ [totalAssets]；总资产 ≤ 0 时为 null。
+  final double? positionRatio;
+
+  /// 现金比例 = [cashBalance] ÷ [totalAssets]；总资产 ≤ 0 时为 null。
+  final double? cashRatio;
+
+  /// 现金数据截至日（`YYYY-MM-DD`）；未配置为 null。
+  final String? cashAsOf;
+
+  /// 是否录入了现金快照。
+  bool get hasCash => cashBalance != null;
 
   double get pnl => marketValue - investCost;
   double? get pnlRate => investCost.abs() < 1e-9 ? null : pnl / investCost;
@@ -1283,6 +1312,19 @@ class PortfolioQueries {
       staleDays = (staleRows.isEmpty ? 0 : (staleRows.first.data['c'] as num?)?.toInt()) ?? 0;
     }
 
+    // 现金快照（v0.10）：只派生展示值，不参与上面的任何既有口径。
+    // 读取失败 / 坏 JSON → CashSettings.empty（不覆盖原值、不抛错）。
+    CashSettings cash = CashSettings.empty;
+    try {
+      cash = await CashService(db).load();
+    } catch (_) {
+      cash = CashSettings.empty;
+    }
+    final double? cashBalance = cash.hasCash ? cash.totalAmount : null;
+    final double? totalAssets = cashBalance == null ? null : total + cashBalance;
+    final double? positionRatio = (totalAssets != null && totalAssets > 0) ? total / totalAssets : null;
+    final double? cashRatio = (totalAssets != null && totalAssets > 0) ? cashBalance! / totalAssets : null;
+
     final snapshot = PortfolioSnapshot(
       asOf: asOf,
       prevDate: prev,
@@ -1304,6 +1346,11 @@ class PortfolioQueries {
       cumulativeTotalPnl: total + flowAll,
       firstTradeDate: firstTrade,
       unpricedCount: unpricedCount,
+      cashBalance: cashBalance,
+      totalAssets: totalAssets,
+      positionRatio: positionRatio,
+      cashRatio: cashRatio,
+      cashAsOf: cashBalance == null ? null : cash.asOf,
     );
 
     final allocation = _buildAllocation(priced, total);

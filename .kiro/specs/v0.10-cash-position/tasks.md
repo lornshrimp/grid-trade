@@ -1,6 +1,6 @@
 # v0.10 现金与仓位比例（cash-position）— 任务（tasks）
 
-> 状态：**进行中（1/9，Wave 1 任务 1.1 已完成）**，2027-01-02。
+> 状态：**进行中（3/9，Wave 1 任务 1.1 / 1.2 / 1.3 已完成）**，2027-01-02。
 > 前置：`v0.9-portfolio-cockpit` / `v1.0-ux-craft` 已交付；不依赖 `v1.1-valuation-autolink` 实施顺序（本 spec 不改表结构）。
 > 执行约定：中文路径 Flutter 命令按 `.kiro/steering/tech.md` 走 `subst X:` 或 `tools/build_windows.ps1`；`app/lib` 用 `package:material_ui/material_ui.dart`，禁止 `SnackBar(`（统一 `showTopToast`）；`Wrap` 内输入框/下拉必须有界宽；不新增依赖、不改计算口径与 Drift schema。
 > 进度核对：`pwsh -NoProfile -File <kiro-project-manager>/scripts/check-spec.ps1 -SpecDir .kiro/specs/v0.10-cash-position`
@@ -11,11 +11,11 @@
   _Requirements: 1.1, 1.2, 1.3_
   - 存 `app_meta['portfolio.cash']` 版本 1；坏 JSON / 缺省 / 未知 kind 回退安全；单测 `packages/data/test/cash_test.dart` 覆盖往返、全部校验错误与边界（今天/未来、0 金额、50/51 条、重名不区分大小写、非法日历日、非有限/负数/超上限）。
 
-- [ ] 1.2 实现 `CashService`（`load` / `save` / `clear`，支持注入时钟）+ `data.dart` 导出：校验失败抛中文 `ArgumentError` 不写库；空明细保存 = 清空；缺失/损坏不覆盖原值；写 `version=1` 与 `updatedAt`
+- [x] 1.2 实现 `CashService`（`load` / `save` / `clear`，支持注入时钟）+ `data.dart` 导出：校验失败抛中文 `ArgumentError` 不写库；空明细保存 = 清空；缺失/损坏不覆盖原值；写 `version=1` 与 `updatedAt`
   _Requirements: 1.3, 1.4, 4.2_
   - 单测覆盖保存往返、非法不写库、清空删键、损坏读取回落且原值保留、注入时钟下 asOf=今天通过 / 明天报错。
 
-- [ ] 1.3 `PortfolioQueries` 集成：`PortfolioSnapshot` 加可选 `cashBalance` / `totalAssets` / `positionRatio` / `cashRatio` / `cashAsOf` 与 `hasCash`；`_loadBase` 读 `CashService` 计算派生值（`totalAssets=marketValue+cashBalance`，总资产>0 才算比例）；`_emptySnapshot` 默认全 null；`marketValue`/成本/盈亏/健康/TWR/changes 保持不变
+- [x] 1.3 `PortfolioQueries` 集成：`PortfolioSnapshot` 加可选 `cashBalance` / `totalAssets` / `positionRatio` / `cashRatio` / `cashAsOf` 与 `hasCash`；`_loadBase` 读 `CashService` 计算派生值（`totalAssets=marketValue+cashBalance`，总资产>0 才算比例）；`_emptySnapshot` 默认全 null；`marketValue`/成本/盈亏/健康/TWR/changes 保持不变
   _Requirements: 2.1, 2.2, 4.1, 4.2_
   - `portfolio_queries_test.dart` 追加：无现金全 null 且既有数字不变；有现金（合成值）总资产/仓位/现金比例与 `cashAsOf`；总资产 0 比率为 null；`snapshot()` 轻量路径同样返回；`changes`/`history`/`health` 值不受影响。
 

@@ -262,6 +262,115 @@ void main() {
     expect(v.changes.tradeCount, 0);
   });
 
+  // v0.10 任务 1.3：现金快照 → 含现金总资产 / 仓位比例 / 现金比例（只派生展示值）。
+  group('现金与仓位比例（v0.10-cash-position）', () {
+    Future<void> putCash(AppDatabase db, double amount, {String? asOf}) async {
+      final s = CashSettings(asOf: asOf ?? '2026-12-25', items: [
+        CashItem(id: 'c1', label: '活期存款', kind: CashKind.bank, amount: amount),
+      ]);
+      await CashService(db).save(s);
+    }
+
+    test('未配置现金：5 个字段全 null、hasCash=false，既有数字不变', () async {
+      final s = await q.snapshot();
+      expect(s.hasCash, isFalse);
+      expect(s.cashBalance, isNull);
+      expect(s.totalAssets, isNull);
+      expect(s.positionRatio, isNull);
+      expect(s.cashRatio, isNull);
+      expect(s.cashAsOf, isNull);
+      expect(s.marketValue, closeTo(67000, 1e-9));
+      expect(s.investCost, closeTo(65000, 1e-9));
+      expect(s.todayPnl, closeTo(2000, 1e-9));
+    });
+
+    test('有现金（合成值）：总资产 / 仓位比例 / 现金比例 / cashAsOf 正确', () async {
+      await putCash(db, 33000, asOf: '2026-12-25');
+      final s = await q.snapshot();
+      expect(s.hasCash, isTrue);
+      expect(s.cashBalance, closeTo(33000, 1e-9));
+      expect(s.totalAssets, closeTo(100000, 1e-9));
+      expect(s.totalAssets, closeTo(s.marketValue + s.cashBalance!, 0.01));
+      expect(s.positionRatio, closeTo(0.67, 1e-9));
+      expect(s.cashRatio, closeTo(0.33, 1e-9));
+      expect(s.positionRatio! + s.cashRatio!, closeTo(1, 1e-6));
+      expect(s.cashAsOf, '2026-12-25');
+      // 既有字段口径不变：marketValue 仍只含场内持仓
+      expect(s.marketValue, closeTo(67000, 1e-9));
+      expect(s.investCost, closeTo(65000, 1e-9));
+      expect(s.todayPnl, closeTo(2000, 1e-9));
+    });
+
+    test('总资产为 0：两项比率为 null，但 cashBalance / totalAssets / cashAsOf 仍返回', () async {
+      final empty = AppDatabase.memory();
+      addTearDown(empty.close);
+      await CashService(empty).save(CashSettings(asOf: '2026-12-25', items: const [
+        CashItem(id: 'c1', label: '活期存款', kind: CashKind.bank, amount: 0),
+      ]));
+      // 空库没有持仓日 → snapshot() 走 _emptySnapshot（无现金字段）；造一个零市值持仓日。
+      await empty.customStatement("INSERT INTO dim_accounts (id, holder, channel, code) VALUES (1, '我', '示例券商', '600001')");
+      await empty.customStatement(
+          "INSERT INTO fact_position_daily (account_id, date, holding_qty, invest_cost, balance) VALUES (1, '2026-12-25', 0, 0, 0)");
+      final s = await PortfolioQueries(empty).snapshot();
+      expect(s.asOf, '2026-12-25');
+      expect(s.cashBalance, 0);
+      expect(s.totalAssets, 0);
+      expect(s.positionRatio, isNull);
+      expect(s.cashRatio, isNull);
+      expect(s.cashAsOf, '2026-12-25');
+    });
+
+    test('load / snapshot 轻量路径都带现金字段；changes / history / health 值不受影响', () async {
+      final before = await q.load();
+      await putCash(db, 33000, asOf: '2026-12-25');
+      final after = await q.load();
+      final light = await q.snapshot();
+      expect(after.snapshot.cashBalance, closeTo(33000, 1e-9));
+      expect(light.cashBalance, closeTo(33000, 1e-9));
+      expect(light.totalAssets, closeTo(after.snapshot.totalAssets!, 1e-9));
+      expect(light.positionRatio, closeTo(after.snapshot.positionRatio!, 1e-9));
+      expect(light.cashRatio, closeTo(after.snapshot.cashRatio!, 1e-9));
+
+      // 既有口径完全不变
+      expect(after.snapshot.marketValue, closeTo(before.snapshot.marketValue, 1e-9));
+      expect(after.snapshot.investCost, closeTo(before.snapshot.investCost, 1e-9));
+      expect(after.snapshot.todayPnl, closeTo(before.snapshot.todayPnl!, 1e-9));
+      expect(after.snapshot.cumulativeTotalPnl, closeTo(before.snapshot.cumulativeTotalPnl!, 1e-9));
+      expect(after.snapshot.hhi, closeTo(before.snapshot.hhi, 1e-9));
+      expect(after.changes.todayPnl, closeTo(before.changes.todayPnl!, 1e-9));
+      expect(after.changes.watchItems.length, before.changes.watchItems.length);
+      expect(after.health.goodCount, before.health.goodCount);
+      expect(after.health.checks.map((c) => c.level).toList(), before.health.checks.map((c) => c.level).toList());
+      expect(after.history.maxDrawdown, closeTo(before.history.maxDrawdown!, 1e-9));
+      expect(after.history.periodReturn, closeTo(before.history.periodReturn!, 1e-9));
+      expect(after.history.points.length, before.history.points.length);
+    });
+
+    test('损坏的现金 JSON：snapshot 正常返回且现金字段全 null，不覆盖原值', () async {
+      await db.customStatement(
+        "INSERT INTO app_meta (key, value) VALUES ('portfolio.cash', '{bad json') "
+        'ON CONFLICT(key) DO UPDATE SET value = excluded.value',
+      );
+      final s = await q.snapshot();
+      expect(s.hasCash, isFalse);
+      expect(s.cashBalance, isNull);
+      expect(s.totalAssets, isNull);
+      expect(s.positionRatio, isNull);
+      expect(s.cashAsOf, isNull);
+      expect(s.marketValue, closeTo(67000, 1e-9));
+      final rows = await db.customSelect("SELECT value FROM app_meta WHERE key = 'portfolio.cash'").get();
+      expect(rows.first.data['value'], '{bad json', reason: '读取不覆盖原值');
+    });
+
+    test('空明细设置（items 为空）等同未配置：字段全 null', () async {
+      await CashService(db).save(const CashSettings(asOf: '2026-12-25'));
+      final s = await q.snapshot();
+      expect(s.hasCash, isFalse);
+      expect(s.cashBalance, isNull);
+      expect(s.totalAssets, isNull);
+    });
+  });
+
   group('健康度·估值分位（v0.9.1）', () {
     late AppDatabase vdb;
     setUp(() async {
