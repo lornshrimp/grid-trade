@@ -12,6 +12,7 @@ import 'package:material_ui/material_ui.dart';
 import '../app_controller.dart';
 import '../app_info.dart';
 import '../format.dart';
+import '../theme/tokens.dart';
 import '../trade_colors.dart';
 import '../ui_settings.dart';
 import '../widgets/top_toast.dart';
@@ -49,7 +50,7 @@ class _MorePageState extends State<MorePage> {
     return Scaffold(
       appBar: AppBar(title: const Text('更多'), centerTitle: false, toolbarHeight: 56, titleTextStyle: Theme.of(context).textTheme.headlineSmall),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+        padding: const EdgeInsets.fromLTRB(V2Space.lg, V2Space.md, V2Space.lg, V2Space.xl),
         children: [
           Text('工具', style: tt.titleMedium),
           const SizedBox(height: 8),
@@ -81,15 +82,15 @@ class _MorePageState extends State<MorePage> {
             subtitle: '$kAppName $kAppVersionLabel · 数据目录与备份',
             onTap: () => _push(AboutPage(dbPath: widget.dbPath)),
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: V2Space.xl),
           Text('设置', style: tt.titleMedium),
           const SizedBox(height: 8),
           if (ui != null) ...[
             _textScaleCard(context, ui),
-            const SizedBox(height: 10),
+            const SizedBox(height: V2Space.md),
             _tradeColorCard(context, ui),
           ],
-          const SizedBox(height: 10),
+          const SizedBox(height: V2Space.md),
           _dataDirCard(context),
         ],
       ),
@@ -108,10 +109,11 @@ class _MorePageState extends State<MorePage> {
       margin: const EdgeInsets.only(bottom: 8),
       child: ListTile(
         key: key,
-        leading: Icon(icon),
-        title: Text(title),
+        contentPadding: const EdgeInsets.symmetric(horizontal: V2Space.lg, vertical: V2Space.xs),
+        leading: Icon(icon, color: Theme.of(context).colorScheme.primary),
+        title: Text(title, style: tt.titleMedium),
         subtitle: Text(subtitle, style: tt.bodySmall),
-        trailing: const Icon(Icons.chevron_right),
+        trailing: const Icon(Icons.chevron_right, size: 20),
         onTap: onTap,
       ),
     );
@@ -123,11 +125,11 @@ class _MorePageState extends State<MorePage> {
     return Card(
       margin: EdgeInsets.zero,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+        padding: const EdgeInsets.fromLTRB(V2Space.lg, V2Space.md, V2Space.lg, V2Space.md),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('字号', style: tt.titleSmall),
+            Text('字号', style: tt.titleMedium),
             const SizedBox(height: 2),
             Text('只放大文字，不改变布局结构；三档都做过不溢出检查。', style: tt.bodySmall),
             const SizedBox(height: 8),
@@ -155,11 +157,11 @@ class _MorePageState extends State<MorePage> {
     return Card(
       margin: EdgeInsets.zero,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+        padding: const EdgeInsets.fromLTRB(V2Space.lg, V2Space.md, V2Space.lg, V2Space.md),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('涨跌配色', style: tt.titleSmall),
+            Text('涨跌配色', style: tt.titleMedium),
             const SizedBox(height: 2),
             Text('A 股习惯红涨绿跌；选了之后全应用一致（含表格、图表、导出说明）。', style: tt.bodySmall),
             const SizedBox(height: 8),
@@ -193,11 +195,11 @@ class _MorePageState extends State<MorePage> {
     return Card(
       margin: EdgeInsets.zero,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+        padding: const EdgeInsets.fromLTRB(V2Space.lg, V2Space.md, V2Space.lg, V2Space.md),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('数据目录', style: tt.titleSmall),
+            Text('数据目录', style: tt.titleMedium),
             const SizedBox(height: 4),
             SelectableText(_dataDir, style: tt.bodySmall),
             const SizedBox(height: 8),

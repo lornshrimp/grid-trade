@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../app_controller.dart';
 import '../param_spec.dart';
+import '../theme/tokens.dart';
 import '../widgets/info_tip.dart';
 import '../ui_error.dart';
 import '../widgets/loading/track_loading.dart';
@@ -168,9 +169,13 @@ class _ParamsPageState extends State<ParamsPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
+                    // 窄窗时两行动作行折行，不挤压标题（v1.2：一屏一个主 CTA = 保存）。
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        Expanded(child: Text(_loadedInfo ?? '', style: tt.titleSmall)),
+                        Text(_loadedInfo ?? '', style: tt.titleSmall),
                         SegmentedButton<bool>(
                           segments: const [
                             ButtonSegment(value: false, label: Text('简单'), icon: Icon(Icons.speed, size: 16)),
@@ -181,21 +186,19 @@ class _ParamsPageState extends State<ParamsPage> {
                           showSelectedIcon: false,
                           style: const ButtonStyle(visualDensity: VisualDensity.compact),
                         ),
-                        const SizedBox(width: 8),
                         FilledButton.icon(
                           onPressed: busy ? null : _save,
-                          icon: const Icon(Icons.save_outlined),
+                          icon: const Icon(Icons.save_outlined, size: 18),
                           label: const Text('保存'),
                         ),
-                        const SizedBox(width: 8),
                         OutlinedButton.icon(
                           onPressed: busy ? null : _reset,
-                          icon: const Icon(Icons.restore),
+                          icon: const Icon(Icons.restore, size: 18),
                           label: const Text('恢复默认值'),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 8),
                     Text(
                       _advanced
                           ? '高级模式：全部参数都在这里。改之前先看一眼单位；保存后按新参数自动重算，已采纳的历史网格仍保留用于「需调整」对比。'
@@ -204,9 +207,9 @@ class _ParamsPageState extends State<ParamsPage> {
                     ),
                     if (_error != null) ...[
                       const SizedBox(height: 8),
-                      Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                      Text(_error!, style: tt.bodyMedium?.copyWith(color: Theme.of(context).colorScheme.error)),
                     ],
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 12),
                     if (!_advanced) _simpleEditor(tt) else _advancedEditor(tt),
                   ],
                 ),
@@ -243,7 +246,11 @@ class _ParamsPageState extends State<ParamsPage> {
           ),
         Container(
           padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(border: Border.all(color: cs.outlineVariant), borderRadius: BorderRadius.circular(10)),
+          decoration: BoxDecoration(
+            color: cs.surface,
+            border: Border.all(color: cs.outlineVariant),
+            borderRadius: BorderRadius.circular(V2Radius.md),
+          ),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [

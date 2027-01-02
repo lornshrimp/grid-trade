@@ -125,6 +125,34 @@ ThemeData appTheme({Brightness brightness = Brightness.light}) {
       indicatorSize: TabBarIndicatorSize.label,
       dividerColor: V2Colors.border,
     ),
+    // 表头：12/600 弱化色（v1.2 3.3），数据行仍用 bodySmall / bodyMedium。
+    dataTableTheme: DataTableThemeData(
+      headingTextStyle: TextStyle(
+        fontSize: V2Type.caption,
+        fontWeight: FontWeight.w600,
+        color: V2Colors.textSecondary,
+      ),
+      headingRowColor: const WidgetStatePropertyAll<Color>(V2Colors.surfaceAlt),
+      dataRowColor: const WidgetStatePropertyAll<Color>(V2Colors.surface),
+      dividerThickness: 1,
+      columnSpacing: 18,
+      horizontalMargin: 12,
+    ),
+    // 一组按钮里只允许一个主按钮（颜色不单独承载信息）：实心主色只给 FilledButton。
+    elevatedButtonTheme: ElevatedButtonThemeData(
+      style: ElevatedButton.styleFrom(
+        backgroundColor: V2Colors.surface,
+        foregroundColor: V2Colors.text,
+        elevation: 0,
+        minimumSize: const Size(0, 32),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+        textStyle: const TextStyle(fontSize: V2Type.caption, fontWeight: FontWeight.w600),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(V2Radius.sm),
+          side: const BorderSide(color: V2Colors.borderStrong),
+        ),
+      ),
+    ),
     tooltipTheme: TooltipThemeData(
       decoration: BoxDecoration(color: V2Colors.n900, borderRadius: BorderRadius.circular(V2Radius.sm)),
       textStyle: const TextStyle(fontSize: V2Type.label, color: V2Colors.n0),
