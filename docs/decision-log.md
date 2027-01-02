@@ -37,6 +37,7 @@
 | DEC-045 | 2027-01-02 | 规划 | 承接 V0→V4 闭环与热修：新建 spec 还是重开 `v1.2-visual-system` | 新建 `.kiro/specs/v1.2-design-closure/` 三件套（7 项任务：4 文档完成 + Wave 4 三条热修未做）；`v1.2-visual-system` 保持 31 AC / 18 任务不动 | 默认采用（待评估） |
 | DEC-046 | 2027-01-02 | 设计 | V4 评审出的 3 条 P1 是否本轮一并改代码 | 本轮只交文档与 spec（用户请求为「竞品分析 + 更新界面设计方案 + spec 三件套」）；UI-01/02/04 登记为 `v1.2-design-closure` Wave 4 待做，UI-06（暗色）转 v1.3 | 默认采用（待评估） |
 | DEC-047 | 2027-01-02 | 设计 / 实现 | Wave 4 热修是否按 V4 评审的改法执行（UI-01/02/04） | 执行：按方案 A 加 `upOnSoft/downOnSoft`、`circular(10)` 全归 token、`disableAnimations` 接线；复验 1 通过 | 用户拍板·已执行 |
+| DEC-048 | 2027-01-02 | 设计 / 规划 | v1.3 立 spec：暗色接线 + `UI-03/07` + 窄屏走查如何承接 | 另立 `v1.3-dark-and-polish`（4 Wave / 12 任务），不重开 v1.2 两个 spec；默认 `ThemeMode.system`；暗色 token/状态色按实测 ≥4.5 | 用户拍板·已立 spec（待实施） |
 
 ## DEC-001 自动开发定时任务补写 `v0.9.1` spec 三件套
 
@@ -785,3 +786,22 @@
 - 用户反馈：「先做 Wave 4.1–4.3 热修，做完再重跑 V4」。
 - 影响范围与修改点：`app/lib/src/trade_colors.dart`、`app/lib/src/pages/brief_page.dart`、`app/lib/src/pages/dashboard_page.dart`、`app/lib/src/pages/portfolio_page.dart`、`app/lib/src/pages/review_page.dart`、`app/lib/src/ui_error.dart`、`app/lib/src/widgets/freshness_bar.dart`、`app/lib/src/widgets/index_link_batch_dialog.dart`、`app/lib/src/widgets/loading/track_loading.dart`；测试 `app/test/trade_colors_test.dart`（+2 测）、`app/test/track_loading_test.dart`（新增 4 测）。文档：`docs/design/review-v1.2.md` §3 / §4、`docs/design/SCREEN_SPEC.md` §9 / §10 / §11、`.kiro/specs/v1.2-design-closure/{requirements,design,tasks}.md`、`docs/handoff/DECISIONS.md`（D-06）。`packages/` 零改动、`Key` 零改名、无新增依赖。
 - 验证：`flutter analyze` 0 issue；`flutter test` **158 passed**（155 → 158）；`grep -rn "circular(10)" app/lib` 0 命中；对比度复算 `5.20 / 5.65`。
+
+
+## DEC-048 立 `v1.3-dark-and-polish` spec 承接暗色与收尾（用户拍板）
+
+- 日期：2027-01-02
+- 阶段：设计 / 规划
+- 来源：`docs/design/review-v1.2.md` §3（UI-06 / UI-03 / UI-07）、`docs/handoff/DECISIONS.md` D-07、用户指令「可以，按 D-07 把 v1.3 立成新的 spec 三件套」
+- 需要决定什么：`v1.2-design-closure` 已 15/15 之后，`UI-06`（暗色）、`UI-03`（筛选 chip 高度）、`UI-07`（`ErrorPanel` liveRegion）与未做的窄屏 / 真实显示器走查——怎么承接。
+- 为什么需要拍板：三个都是「界面体验」上的未闭环项；若不立 spec 会散落在对话里；若并进已完成的 v1.2 spec 会把 15/15 变成未完成。
+- 备选方案：
+  - A（采用）：另立 `.kiro/specs/v1.3-dark-and-polish/`（需求 1–7 / 23 条 AC；4 Wave / 12 任务；带 `Task Dependency Graph`）。
+  - B：追加到 `v1.2-design-closure` 的需求 8–10——破坏「全部任务已勾选」结论。
+  - C：只做暗色、不做 P2——`UI-03/07` 继续挂着。
+- 我的建议（默认执行）：A。
+- 当前决定：A。`check_spec.py .kiro --spec v1.3-dark-and-polish` → **校验通过**（23 条验收标准 / 12 个任务：已完成 0 / 未完成 12）。
+- 状态：用户拍板·已立 spec（待实施）
+- 用户反馈：「可以，按 D-07 把 v1.3 立成新的 spec 三件套」。
+- 影响范围与修改点：新增 `.kiro/specs/v1.3-dark-and-polish/{requirements,design,tasks}.md`；`docs/decision-log.md`（本条 + 索引）；`docs/handoff/DECISIONS.md` D-07 转「已立 spec（待实施）」；`README.md` 里程碑表加 v1.3 行；`AGENTS.md` / `CHANGELOG.md` / `.kiro/steering/structure.md` 同步。**无 `app/` / `packages/` 代码改动**（Wave 1–4 待实施）。
+- 关键设计事实（写入 spec）：暗色不是「接一行」——全站 24 处 `V2Colors.*` 直接引用、22 处 `StatusColors.*` 是常量（暗色下实测 2.26–2.88:1 ≪4.5）、`TradeColors._red` on 暗底 = 3.33:1；v1.3 需 `V2DarkColors` + `StatusColors` 暗色变体 + `TradeColors` 按 brightness 解析 + `appTheme` 全部分支到 `cs.*` + `chipTheme` ≥28 + `Semantics(liveRegion)`。

@@ -14,7 +14,8 @@ inclusion: always
 │     ├─ v0.1-daily-advice/     # v0.1 盘后建议闭环（已交付 + 收尾待办）
 │     ├─ v0.2-review-backtest/  # v0.2 复盘看板完善 + 回测
 │     ├─ v0.3-multiplatform/    # v0.3 macOS / Android / iOS
-│     └─ v1.2-design-closure/   # v1.2 设计闭环（V0→V4 文档已交付；Wave 4 热修待做）
+│     ├─ v1.2-design-closure/   # v1.2 设计闭环（V0→V4 文档已交付；Wave 4 热修待做）
+│     └─ v1.3-dark-and-polish/  # v1.3 暗色与收尾（已立项 0/12：暗色接线 + UI-03/UI-07 + 窄屏走查）
 ├─ docs/                        # 项目文档（编号 NN-主题.md，索引见 docs/README.md）
 │  ├─ design/                   # v1.2 设计：direction（方向卡）/ design-system（设计系统）/ competitor-ui-research（V0）/
 │  │                            #   SCREEN_SPEC（逐屏规格）/ review-v1.2（V4 评审）/ prototypes（V3 降级静态稿 html+png）

@@ -16,6 +16,7 @@
 | D-04 | DEC-046 | V4 评审出的 3 条 P1 是否本轮顺手改代码 | 本轮只交文档与 spec；UI-01/02/04 登记为 Wave 4 待做并给改法与验证；UI-06（暗色）转 v1.3 | 默认采用 | 未见反对 |
 | D-05 | —（本轮内，无独立 DEC） | 方向卡定位三问里「取代」一问的诚实风险怎么写 | 写「通过（有前置）」，并明写竞品的实时盘口与交易闭环我们没有、且 `product.md` 主动放弃；不粉饰 | 默认采用 | 未见反对 |
 | D-06 | DEC-046 | 是否现在执行 Wave 4 热修（UI-01/02/04）并重跑 V4 | 是：改 `app/lib` + 测试 + 复验表转绿 | **用户拍板·已执行**（2027-01-02） | 用户原话「先做 Wave 4.1–4.3 热修，做完再重跑 V4」 |
+| D-07 | DEC-048 | `UI-06` 暗色 + `UI-03/07` P2 + 窄屏走查：是否立 `v1.3` spec | 另立 `v1.3-dark-and-polish`（4 Wave / 12 任务），不重开已完成的 v1.2 两个 spec | **用户拍板·已立 spec（待实施）**（2027-01-02） | 用户原话「可以，按 D-07 把 v1.3 立成新的 spec 三件套」 |
 
 ---
 
@@ -109,5 +110,20 @@
 
 | 编号 | 待定事项 | 建议 | 何时需要 |
 | --- | --- | --- | --- |
-| D-07 | `v1.2-design-closure` 已 15/15；`UI-06` 暗色主题与 `UI-03/07` 是否并入 v1.3 spec（或直接并进 v1.2 尾声） | 另立 `v1.3`（暗色接线 + 暗色逐页对比度 + 窄屏走查 + 两个 P2 一并），不重开已完成的 v1.2 spec | 用户下一句「下一步做什么」时 |
 | D-08 | Ardot 连接器恢复后：补画正式稿的 6 屏范围（组合已做降级版，其余 5 页要不要同步） | 恢复后 6 页全补，并重跑 V4（保留本次「降级稿版复验 1」记录） | 连接器可用时 |
+
+---
+
+## D-07 立 `v1.3-dark-and-polish` spec 承接 UI-06 / UI-03 / UI-07 + 窄屏走查（用户拍板）
+
+- **问题**：`v1.2-design-closure` 已 15/15；V4 复验 1 通过但留下 `UI-06`（暗色未接线，转 v1.3）与两个 P2（`UI-03` 筛选 chip 高度、`UI-07` `ErrorPanel` `liveRegion`），且窄屏 / 真实显示器走查未做——是并入 v1.2 尾声还是另立 `v1.3` spec。
+- **选项**：
+  - A（建议）：另立 `.kiro/specs/v1.3-dark-and-polish/`（4 Wave / 12 任务），**不重开**已完成的 `v1.2-visual-system` 与 `v1.2-design-closure`。
+  - B：并进 `v1.2-design-closure` 追加需求——会把 15/15 变成未完成，`check_spec.py` 的「全部任务已勾选」结论丢失。
+  - C：只做暗色不做 P2——`UI-03/07` 继续挂着。
+- **建议与理由**：A。暗色不是「接一行」：24 处 `V2Colors.*`、22 处 `StatusColors.*` 是常量、暗色下实测 2.26–2.88（≪4.5），需要独立的 token / 主题 / 守卫三层工作；单独成 spec 才可追溯与可验收。
+- **业务后果**：新增 `.kiro/specs/v1.3-dark-and-polish/{requirements,design,tasks}.md`（23 条 AC / 12 任务 / 4 Wave / 带 `Task Dependency Graph`）；`v1.2-*` 两个 spec 不动；`docs/decision-log.md` 记 DEC-048；`review-v1.2.md` §3 的 `UI-06 / UI-03 / UI-07` 将在 v1.3 实施后回填状态。
+- **状态**：**用户拍板·已立 spec（待实施）**（2027-01-02）。
+- **用户反馈**：「可以，按 D-07 把 v1.3 立成新的 spec 三件套」。
+- **最终结论**：A，已建 `.kiro/specs/v1.3-dark-and-polish/` 三件套；`check_spec.py --spec v1.3-dark-and-polish` 校验通过（23 条验收标准 / 12 个任务：已完成 0 / 未完成 12）。**本轮只立 spec，未改 `app/lib` 代码**（Wave 1–4 待用户下一句）。
+- **落地位置**：`.kiro/specs/v1.3-dark-and-polish/{requirements,design,tasks}.md`；`docs/decision-log.md` DEC-048；`README.md` 里程碑表；`AGENTS.md` / `CHANGELOG.md` / `.kiro/steering/structure.md`。
