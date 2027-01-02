@@ -1,6 +1,6 @@
 # v0.10 现金与仓位比例（cash-position）— 任务（tasks）
 
-> 状态：**进行中（5/9，Wave 1 任务 1.1–1.3 与 Wave 2 任务 2.1–2.2 已完成）**，2027-01-02。
+> 状态：**进行中（7/9，Wave 1 任务 1.1–1.3 与 Wave 2 任务 2.1–2.4 已完成）**，2027-01-02。
 > 前置：`v0.9-portfolio-cockpit` / `v1.0-ux-craft` 已交付；不依赖 `v1.1-valuation-autolink` 实施顺序（本 spec 不改表结构）。
 > 执行约定：中文路径 Flutter 命令按 `.kiro/steering/tech.md` 走 `subst X:` 或 `tools/build_windows.ps1`；`app/lib` 用 `package:material_ui/material_ui.dart`，禁止 `SnackBar(`（统一 `showTopToast`）；`Wrap` 内输入框/下拉必须有界宽；不新增依赖、不改计算口径与 Drift schema。
 > 进度核对：`pwsh -NoProfile -File <kiro-project-manager>/scripts/check-spec.ps1 -SpecDir .kiro/specs/v0.10-cash-position`
@@ -29,11 +29,11 @@
   _Requirements: 3.4, 3.5_
   - `app/test/cash_dialog_test.dart`：预填、增删行、类型切换、实时合计、非法日期/负金额/重名报错并禁用保存、保存成功关闭与 toast、清空二次确认、取消不改配置、800×600 不溢出。
 
-- [ ] 2.3 `PortfolioPage` 集成：口径条按 `snapshot.hasCash` 切换文案（无现金沿用原文；有现金显示「场内持仓 + 手工录入现金（截至 X，合计 ¥Y）；未含其他场外资产；现金只用于计算仓位比例，不参与收益与决策」）；口径条加 `Key('cash-edit')` 入口（无现金「录入现金与仓位」/有现金「编辑现金与仓位」）；「更多指标 ▾」追加「含现金总资产」「仓位比例」两张卡（副标题按 3.2）；`cashAsOf` 早于持仓日时显示过期提示；`PortfolioSnapshotBar` 不变
+- [x] 2.3 `PortfolioPage` 集成：口径条按 `snapshot.hasCash` 切换文案（无现金沿用原文；有现金显示「场内持仓 + 手工录入现金（截至 X，合计 ¥Y）；未含其他场外资产；现金只用于计算仓位比例，不参与收益与决策」）；口径条加 `Key('cash-edit')` 入口（无现金「录入现金与仓位」/有现金「编辑现金与仓位」）；「更多指标 ▾」追加「含现金总资产」「仓位比例」两张卡（副标题按 3.2）；`cashAsOf` 早于持仓日时显示过期提示；`PortfolioSnapshotBar` 不变
   _Requirements: 2.2, 2.3, 3.1, 3.2, 3.3_
   - 数字格式复用 `format.dart`（两位小数/百分比），口径条与卡片在宽/窄窗换行不溢出；四张主数字卡不变。
 
-- [ ] 2.4 更新/补充 widget 测试：未配置现金时组合页基线不变（无两张卡、口径文案原样、健康计数/分布/走势断言不变）；录入保存后卡片与数字一致、入口文案切换；清空后回基线；过期提示出现与消失；1440×900 与 800×600 无溢出
+- [x] 2.4 更新/补充 widget 测试：未配置现金时组合页基线不变（无两张卡、口径文案原样、健康计数/分布/走势断言不变）；录入保存后卡片与数字一致、入口文案切换；清空后回基线；过期提示出现与消失；1440×900 与 800×600 无溢出
   _Requirements: 3.1, 3.5_
   - 复用现有 `portfolio_page_test` 的测试库夹具，金额用合成值。
 

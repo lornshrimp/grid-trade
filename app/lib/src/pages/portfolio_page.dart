@@ -13,6 +13,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../app_controller.dart';
 import '../format.dart';
+import '../widgets/cash_dialog.dart';
+import '../widgets/top_toast.dart';
 import '../nav.dart';
 import '../theme/tokens.dart';
 import '../trade_colors.dart';
@@ -405,6 +407,18 @@ class _PortfolioPageState extends State<PortfolioPage> {
                     health: view.health,
                     changes: view.changes,
                     busy: c.busy,
+                    trailing: TextButton.icon(
+                      key: const Key('cash-edit'),
+                      onPressed: _openCashDialog,
+                      style: TextButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        minimumSize: const Size(0, 28),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      icon: const Icon(Icons.account_balance_wallet_outlined, size: 16),
+                      label: Text(view.snapshot.hasCash ? '编辑现金与仓位' : '录入现金与仓位'),
+                    ),
                   ),
                   const SizedBox(height: 8),
                   NextActionTile(
@@ -544,13 +558,14 @@ class _PortfolioPageState extends State<PortfolioPage> {
 
   Widget _moreKpiWrap(BuildContext context, PortfolioSnapshot s) {
     Widget card({
+      Key? key,
       required String title,
       required String value,
       String? sub,
       Color? color,
       String? tooltip,
     }) =>
-        _KpiCard(title: title, value: value, sub: sub, valueColor: color, tooltip: tooltip);
+        _KpiCard(key: key, title: title, value: value, sub: sub, valueColor: color, tooltip: tooltip);
 
     return Wrap(
       spacing: 12,
@@ -582,8 +597,42 @@ class _PortfolioPageState extends State<PortfolioPage> {
           sub: '最大单一 ${fmtPct(s.top1Weight, digits: 1)} · 前五 ${fmtPct(s.top5Weight, digits: 1)}',
           tooltip: '由赫芬达尔指数换算（1 / Σ权重²）：越接近持仓只数说明越分散。',
         ),
+        // v0.10 需求 3.2：仅配置了手工现金快照时才出现这两张卡（未配置时页面与既有测试逐项不变）。
+        if (s.hasCash) ...[
+          card(
+            key: const Key('cash-kpi-total-assets'),
+            title: '含现金总资产',
+            value: fmtMoney(s.totalAssets),
+            sub: '场内 ${fmtMoney(s.marketValue)} + 手工现金 ${fmtMoney(s.cashBalance)}（截至 ${fmtDate(s.cashAsOf)}）'
+                '${_cashStale(s) ? ' · 现金数据截至 ${fmtDate(s.cashAsOf)}，早于持仓日 ${fmtDate(s.asOf)}' : ''}',
+            tooltip: '含现金总资产 = 场内持仓总市值 + 手工录入的现金余额快照（截至 ${fmtDate(s.cashAsOf)}）；'
+                '不是家庭总资产，未含其他场外资产。现金只用于计算仓位比例，不参与收益、回测与决策。',
+          ),
+          card(
+            key: const Key('cash-kpi-position-ratio'),
+            title: '仓位比例',
+            value: fmtPct(s.positionRatio, digits: 1),
+            sub: '持仓 ${fmtPct(s.positionRatio, digits: 1)} · 现金 ${fmtPct(s.cashRatio, digits: 1)}'
+                '${_cashStale(s) ? ' · 现金数据截至 ${fmtDate(s.cashAsOf)}，早于持仓日 ${fmtDate(s.asOf)}' : ''}',
+            tooltip: '仓位比例 = 场内持仓总市值 ÷ 含现金总资产（按手工现金快照）；'
+                '总资产为 0 时无意义显示 —。',
+          ),
+        ],
       ],
     );
+  }
+
+  /// 现金快照日期早于最新持仓日（仅提示、不阻断，AC 3.3）。
+  bool _cashStale(PortfolioSnapshot s) =>
+      s.cashAsOf != null && s.asOf != null && s.asOf!.isNotEmpty && s.cashAsOf!.compareTo(s.asOf!) < 0;
+
+  // ────────── 现金与仓位比例（v0.10-cash-position） ──────────
+
+  /// 打开现金弹窗；保存 / 清空成功后由弹窗返回文案，这里在弹窗关闭后显示顶部 toast。
+  Future<void> _openCashDialog() async {
+    final msg = await showCashDialog(context, c);
+    if (msg == null || !mounted) return;
+    showTopToast(context, msg);
   }
 
   // ────────── 口径自检 ──────────
@@ -1653,6 +1702,7 @@ class _PnlAuditDialog extends StatelessWidget {
 
 class _KpiCard extends StatelessWidget {
   const _KpiCard({
+    super.key,
     required this.title,
     required this.value,
     this.sub,
@@ -1700,7 +1750,7 @@ class _KpiCard extends StatelessWidget {
             ),
           ),
           if (sub != null)
-            Text(sub!, style: tt.labelSmall?.copyWith(color: cs.onSurfaceVariant), maxLines: 2),
+            Text(sub!, style: tt.labelSmall?.copyWith(color: cs.onSurfaceVariant), maxLines: 3),
         ],
       ),
     );

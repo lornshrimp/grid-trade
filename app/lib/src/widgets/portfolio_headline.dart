@@ -43,6 +43,18 @@ String _healthPhrase(PortfolioHealth h) {
   return '体检 ${parts.join(' / ')}';
 }
 
+/// 组合页口径声明（v0.10 需求 2.3）：未配置现金沿用原文；配置现金后说明现金是手工快照、
+/// 只用于仓位比例，不参与收益与决策。绝不把含现金总资产称为「家庭总资产」。
+String portfolioCaliberSuffix(PortfolioSnapshot s) {
+  if (!s.hasCash) return '未纳入现金与场外资产';
+  final head = '场内持仓 + 手工录入现金（截至 ${fmtDate(s.cashAsOf)}，合计 ${fmtMoney(s.cashBalance)}）';
+  // 过期的现金快照在口径行也给出提示（AC 3.3：只提示不阻断，仍按当前快照计算）。
+  final stale = s.cashAsOf != null && s.asOf != null && s.asOf!.isNotEmpty && s.cashAsOf!.compareTo(s.asOf!) < 0
+      ? '；现金数据截至 ${fmtDate(s.cashAsOf)}，早于持仓日 ${fmtDate(s.asOf)}（仅提示，仍按当前快照计算）'
+      : '';
+  return '$head$stale；未含其他场外资产；现金只用于计算仓位比例，不参与收益与决策';
+}
+
 /// 首屏：结论句 + 口径行 + 4 个主数字（总市值 / 今日盈亏 / 浮动盈亏 / 累计总收益）。
 class PortfolioHeadline extends StatelessWidget {
   const PortfolioHeadline({
@@ -51,12 +63,16 @@ class PortfolioHeadline extends StatelessWidget {
     required this.health,
     required this.changes,
     required this.busy,
+    this.trailing,
   });
 
   final PortfolioSnapshot snapshot;
   final PortfolioHealth health;
   final PortfolioChanges changes;
   final bool busy;
+
+  /// 口径条右侧的可选小入口（如组合页的「录入现金与仓位」）；为空时布局与既有版本一致。
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
@@ -99,14 +115,15 @@ class PortfolioHeadline extends StatelessWidget {
                     Text(
                       '数据到 ${fmtDate(s.asOf)}（上一持仓日 ${fmtDate(s.prevDate)}）'
                       '${s.staleTradingDays > 0 ? ' · 落后 ${s.staleTradingDays} 个交易日' : ''}'
-                      ' · 未纳入现金与场外资产',
+                      ' · ${portfolioCaliberSuffix(s)}',
                       style: tt.bodySmall,
-                      maxLines: 1,
+                      maxLines: s.hasCash ? 3 : 1,
                       overflow: TextOverflow.ellipsis,
                     ),
                   ],
                 ),
               ),
+              if (trailing != null) ...[const SizedBox(width: 4), trailing!],
             ],
           ),
         ),
