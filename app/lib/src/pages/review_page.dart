@@ -12,6 +12,7 @@ import '../widgets/empty_state.dart';
 import '../widgets/line_chart.dart';
 import '../widgets/top_toast.dart';
 import '../ui_error.dart';
+import '../widgets/loading/track_loading.dart';
 
 /// 「计算过程」列的中文显示名（界面表头与导出共用）；未登记的列回退为原始字段名。
 const Map<String, String> kProcessColumnLabels = {
@@ -522,7 +523,7 @@ class _ReviewPageState extends State<ReviewPage> {
             child: Text(_tabIntro[_tabIndex.clamp(0, _tabIntro.length - 1)], style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
           ),
           if (!_introSeen) _introBanner(tt),
-          if (_loading) const LinearProgressIndicator(minHeight: 2),
+          if (_loading) const TrackProgress(),
           if (_error != null)
             Padding(
               padding: const EdgeInsets.all(16),

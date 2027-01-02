@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../app_controller.dart';
 import '../format.dart';
+import 'loading/track_loading.dart';
 
 class _LinkData {
   const _LinkData(this.links, this.candidates);
@@ -143,13 +144,13 @@ class _IndexLinkDialogState extends State<IndexLinkDialog> {
                     padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
                     child: Row(
                       children: [
-                        const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)),
+                        const TrackSpinner(size: TrackSpinnerSize.inline),
                         const SizedBox(width: 8),
                         Expanded(child: Text(c.busyLabel ?? '', style: tt.bodySmall, overflow: TextOverflow.ellipsis)),
                       ],
                     ),
                   ),
-                if (c.busy) LinearProgressIndicator(minHeight: 2, value: c.busyProgress?.clamp(0.0, 1.0)),
+                if (c.busy) TrackProgress(value: c.busyProgress?.clamp(0.0, 1.0)),
                 if (_note != null && !c.busy)
                   Container(
                     width: double.infinity,
@@ -172,7 +173,7 @@ class _IndexLinkDialogState extends State<IndexLinkDialog> {
                       if (snap.hasError) {
                         return Center(child: Text('加载失败：${fmtError(snap.error)}'));
                       }
-                      if (!snap.hasData) return const Center(child: CircularProgressIndicator());
+                      if (!snap.hasData) return const TrackLoading();
                       final data = snap.data!;
                       final candByCode = {for (final x in data.candidates) x.code: x};
                       final f = _filter;

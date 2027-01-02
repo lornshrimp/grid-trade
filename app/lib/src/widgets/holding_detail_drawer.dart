@@ -12,6 +12,7 @@ import '../format.dart';
 import '../ui_settings.dart';
 import 'line_chart.dart';
 import 'top_toast.dart';
+import 'loading/track_loading.dart';
 
 /// 打开持仓详情抽屉（宽屏右抽屉 / 窄屏 sheet）。
 Future<void> showHoldingDetailDrawer(
@@ -162,7 +163,7 @@ class _HoldingDetailDrawerState extends State<HoldingDetailDrawer> {
               future: _future,
               builder: (context, snap) {
                 if (snap.connectionState != ConnectionState.done) {
-                  return const Center(child: Padding(padding: EdgeInsets.all(24), child: CircularProgressIndicator()));
+                  return const Padding(padding: EdgeInsets.all(24), child: TrackLoading());
                 }
                 if (snap.hasError) {
                   return Padding(

@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import '../app_controller.dart';
 import '../format.dart';
 import 'top_toast.dart';
+import 'loading/track_loading.dart';
 
 class IndexLinkBatchDialog extends StatefulWidget {
   const IndexLinkBatchDialog({super.key, required this.controller, this.runOnlineOnOpen = false});
@@ -368,7 +369,7 @@ class _IndexLinkBatchDialogState extends State<IndexLinkBatchDialog> {
                             key: const Key('autolink-run-online'),
                             onPressed: c.busy || _onlineRunning || _sugs == null ? null : _runOnline,
                             icon: _onlineRunning
-                                ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
+                                ? const TrackSpinner(size: TrackSpinnerSize.inline)
                                 : const Icon(Icons.travel_explore, size: 16),
                             label: Text(_onlineRunning ? '在线评估中 $_onlineDone/$_onlineTotal…' : '在线自动评估'),
                           ),
@@ -405,13 +406,13 @@ class _IndexLinkBatchDialogState extends State<IndexLinkBatchDialog> {
                     padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
                     child: Row(
                       children: [
-                        const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)),
+                        const TrackSpinner(size: TrackSpinnerSize.inline),
                         const SizedBox(width: 8),
                         Expanded(child: Text(c.busyLabel ?? '', style: tt.bodySmall, overflow: TextOverflow.ellipsis)),
                       ],
                     ),
                   ),
-                if (c.busy) LinearProgressIndicator(minHeight: 2, value: c.busyProgress?.clamp(0.0, 1.0)),
+                if (c.busy) TrackProgress(value: c.busyProgress?.clamp(0.0, 1.0)),
                 if (_note != null && !c.busy)
                   Container(
                     margin: const EdgeInsets.fromLTRB(20, 4, 20, 4),
@@ -476,7 +477,7 @@ class _IndexLinkBatchDialogState extends State<IndexLinkBatchDialog> {
         ),
       );
     }
-    if (_loading || _sugs == null) return const Center(child: CircularProgressIndicator());
+    if (_loading || _sugs == null) return const TrackLoading();
     final all = _sugs!;
     if (all.isEmpty) {
       return Center(child: Text('暂无追踪标的：请先导入交易流水或添加标的', style: tt.bodySmall));

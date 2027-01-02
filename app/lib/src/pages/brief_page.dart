@@ -17,6 +17,7 @@ import '../widgets/empty_state.dart';
 import '../widgets/portfolio_snapshot_bar.dart';
 import '../widgets/top_toast.dart';
 import '../ui_error.dart';
+import '../widgets/loading/track_loading.dart';
 
 class BriefPage extends StatefulWidget {
   const BriefPage({
@@ -148,7 +149,7 @@ class _BriefPageState extends State<BriefPage> {
           if (snap.hasError) {
             return CenteredErrorPanel(error: snap.error, retry: _reload);
           }
-          if (!snap.hasData) return const Center(child: CircularProgressIndicator());
+          if (!snap.hasData) return const TrackLoading();
           final d = snap.data!;
           final s = d.summary;
           return SingleChildScrollView(

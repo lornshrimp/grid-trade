@@ -7,6 +7,7 @@ import 'package:data/data.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../app_controller.dart';
+import 'loading/track_loading.dart';
 
 class AddTrackedDialog extends StatefulWidget {
   const AddTrackedDialog({super.key, required this.controller, required this.trackedCodes});
@@ -97,7 +98,7 @@ class _AddTrackedDialogState extends State<AddTrackedDialog> {
                 suffixIcon: _loading
                     ? const Padding(
                         padding: EdgeInsets.all(10),
-                        child: SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
+                        child: TrackSpinner(size: TrackSpinnerSize.inline),
                       )
                     : null,
               ),
@@ -145,7 +146,7 @@ class _AddTrackedDialogState extends State<AddTrackedDialog> {
     if (_results.isEmpty) {
       return Center(
         child: _loading
-            ? const CircularProgressIndicator()
+            ? const TrackLoading()
             : Text('没有匹配的场内股票 / 场内基金', style: tt.bodySmall),
       );
     }

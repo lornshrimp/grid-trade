@@ -23,6 +23,7 @@ import '../widgets/portfolio_snapshot_bar.dart';
 import '../widgets/top_toast.dart';
 import '../ui_error.dart';
 import 'help_page.dart';
+import '../widgets/loading/track_loading.dart';
 
 class DashboardPage extends StatefulWidget {
   const DashboardPage({
@@ -508,7 +509,7 @@ class _DashboardPageState extends State<DashboardPage> {
                 if (snap.hasError) {
                   return CenteredErrorPanel(error: snap.error, retry: _reload);
                 }
-                if (!snap.hasData) return const Center(child: CircularProgressIndicator());
+                if (!snap.hasData) return const TrackLoading();
                 final data = snap.data!;
                 final decCodes = {for (final d in data.decisions) d.code};
                 if (data.date == null) {

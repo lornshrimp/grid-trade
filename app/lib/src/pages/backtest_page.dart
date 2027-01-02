@@ -11,6 +11,7 @@ import '../app_controller.dart';
 import '../format.dart';
 import '../widgets/line_chart.dart';
 import '../widgets/top_toast.dart';
+import '../widgets/loading/track_loading.dart';
 
 class BacktestPage extends StatefulWidget {
   const BacktestPage({super.key, required this.controller});
@@ -418,7 +419,7 @@ class _BacktestPageState extends State<BacktestPage> {
     if (_loadError != null) {
       body = Center(child: Text('加载失败：$_loadError'));
     } else if (!_ready) {
-      body = const Center(child: CircularProgressIndicator());
+      body = const TrackLoading();
     } else {
       body = LayoutBuilder(
         builder: (context, cons) {
@@ -701,7 +702,7 @@ class _BacktestPageState extends State<BacktestPage> {
               children: [
                 FilledButton.icon(
                   onPressed: c.busy ? null : _run,
-                  icon: c.busy ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.play_arrow),
+                  icon: c.busy ? const TrackSpinner(size: TrackSpinnerSize.inline) : const Icon(Icons.play_arrow),
                   label: Text(c.busy ? (c.busyLabel ?? '计算中…') : '开始回测'),
                 ),
                 if (!c.busy && _runError != null)
@@ -775,7 +776,7 @@ class _BacktestPageState extends State<BacktestPage> {
           children: [
             Text(c.busyLabel ?? '回测计算中…', style: tt.bodySmall),
             const SizedBox(height: 6),
-            LinearProgressIndicator(value: p, minHeight: 4),
+            TrackProgress(value: p),
             Row(
               children: [
                 Text(p == null ? '准备中…' : '${(p * 100).toStringAsFixed(0)}%', style: tt.bodySmall),

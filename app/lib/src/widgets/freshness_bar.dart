@@ -12,6 +12,7 @@ import 'package:material_ui/material_ui.dart';
 import '../app_controller.dart';
 import '../trade_colors.dart';
 import 'sync_menu_button.dart';
+import 'loading/track_loading.dart';
 
 class FreshnessBar extends StatefulWidget {
   const FreshnessBar({
@@ -97,7 +98,7 @@ class _FreshnessBarState extends State<FreshnessBar> {
           child: f == null
               ? Row(
                   children: [
-                    const SizedBox(width: 12, height: 12, child: CircularProgressIndicator(strokeWidth: 2)),
+                    const TrackSpinner(size: TrackSpinnerSize.micro),
                     const SizedBox(width: 8),
                     Expanded(child: Text('正在读取数据新鲜度…', style: Theme.of(context).textTheme.bodySmall)),
                   ],
@@ -123,7 +124,7 @@ class _FreshnessBarState extends State<FreshnessBar> {
                       visualDensity: VisualDensity.compact,
                       onPressed: _checking ? null : _check,
                       icon: _checking
-                          ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
+                          ? const TrackSpinner(size: TrackSpinnerSize.inline)
                           : const Icon(Icons.refresh, size: 16),
                     ),
                   ],

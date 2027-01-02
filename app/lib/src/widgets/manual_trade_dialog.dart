@@ -17,6 +17,7 @@ import 'package:material_ui/material_ui.dart';
 import '../app_controller.dart';
 import '../decision_summary.dart';
 import '../format.dart';
+import 'loading/track_loading.dart';
 
 /// 方向选项（常用五类 + 其他；配股 / 折算不在手工记账里单独列出）。
 const List<TradeClass> kManualTradeClassOptions = [
@@ -633,7 +634,7 @@ class _ManualTradeDialogState extends State<ManualTradeDialog> {
                   suffixIcon: _searchLoading
                       ? const Padding(
                           padding: EdgeInsets.all(12),
-                          child: SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
+                          child: TrackSpinner(size: TrackSpinnerSize.inline),
                         )
                       : null,
                 ),
@@ -802,7 +803,7 @@ class _ManualTradeDialogState extends State<ManualTradeDialog> {
         FilledButton.icon(
           onPressed: _saving ? null : _save,
           icon: _saving
-              ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
+              ? const TrackSpinner(size: TrackSpinnerSize.inline)
               : const Icon(Icons.check, size: 18),
           label: Text(_saving ? '保存并重算中…' : '保存并重算'),
         ),

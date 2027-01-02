@@ -10,6 +10,7 @@ import '../app_controller.dart';
 import '../param_spec.dart';
 import '../widgets/info_tip.dart';
 import '../ui_error.dart';
+import '../widgets/loading/track_loading.dart';
 
 class ParamsPage extends StatefulWidget {
   const ParamsPage({super.key, required this.controller});
@@ -157,7 +158,7 @@ class _ParamsPageState extends State<ParamsPage> {
           if (snap.hasError) {
             return CenteredErrorPanel(error: snap.error, retry: _load);
           }
-          if (snap.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
+          if (snap.connectionState != ConnectionState.done) return const TrackLoading();
           return ListenableBuilder(
             listenable: widget.controller,
             builder: (context, _) {

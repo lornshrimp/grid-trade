@@ -8,7 +8,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../format.dart';
 import '../trade_colors.dart';
+import 'stat_pill.dart';
 import 'top_toast.dart';
+import 'loading/track_loading.dart';
 
 class HealthCard extends StatefulWidget {
   const HealthCard({
@@ -180,15 +182,19 @@ class _HealthCardState extends State<HealthCard> {
         leading: Icon(icon, color: fg),
         title: Row(
           children: [
-            Text(widget.title, style: tt.titleSmall),
+            Flexible(child: Text(widget.title, style: tt.titleSmall, overflow: TextOverflow.ellipsis)),
             const SizedBox(width: 8),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-              decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(10)),
-              child: Text(
-                _error != null ? '失败' : (r == null ? '检查中' : level.label),
-                style: tt.labelSmall?.copyWith(color: fg),
-              ),
+            StatPill(
+              label: _error != null ? '失败' : (r == null ? '检查中' : level.label),
+              tone: _error != null
+                  ? StatTone.warn
+                  : r == null
+                      ? StatTone.neutral
+                      : switch (level) {
+                          HealthLevel.ok => StatTone.good,
+                          HealthLevel.warn => StatTone.watch,
+                          HealthLevel.error => StatTone.warn,
+                        },
             ),
           ],
         ),
@@ -201,7 +207,7 @@ class _HealthCardState extends State<HealthCard> {
               visualDensity: VisualDensity.compact,
               onPressed: widget.busy || _loading ? null : _load,
               icon: _loading
-                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                  ? const TrackSpinner(size: TrackSpinnerSize.inline)
                   : const Icon(Icons.refresh, size: 18),
             ),
             const Icon(Icons.expand_more),
@@ -212,7 +218,7 @@ class _HealthCardState extends State<HealthCard> {
           if (_error != null)
             Text('点右上角刷新重试；若持续失败请到「参数/关于」查看日志。', style: tt.bodySmall)
           else if (r == null)
-            const Padding(padding: EdgeInsets.all(8), child: LinearProgressIndicator())
+            const Padding(padding: EdgeInsets.all(8), child: TrackProgress())
           else ...[
             if (r.issues.isNotEmpty)
               Padding(
@@ -222,7 +228,7 @@ class _HealthCardState extends State<HealthCard> {
                     FilledButton.icon(
                       onPressed: widget.busy || _fixingAll ? null : () => _fixAll(r),
                       icon: _fixingAll
-                          ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
+                          ? const TrackSpinner(size: TrackSpinnerSize.inline)
                           : const Icon(Icons.build_circle_outlined, size: 18),
                       label: Text(_fixingAll ? '修复中…' : '一键修复（${r.issues.length} 项）'),
                     ),

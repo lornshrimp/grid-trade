@@ -13,6 +13,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../app_controller.dart';
 import '../app_info.dart';
+import '../widgets/loading/track_loading.dart';
 
 enum _Stage { choose, excel, sync, done }
 
@@ -166,7 +167,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
             child: ListenableBuilder(
               listenable: widget.controller,
               builder: (context, _) {
-                if (_initializing) return const Center(child: CircularProgressIndicator());
+                if (_initializing) return const TrackLoading();
                 final busy = widget.controller.busy;
                 return SingleChildScrollView(
                   padding: const EdgeInsets.fromLTRB(24, 24, 24, 32),
@@ -217,11 +218,11 @@ class _OnboardingPageState extends State<OnboardingPage> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               if (busy) ...[
-                                LinearProgressIndicator(minHeight: 3, value: widget.controller.busyProgress?.clamp(0.0, 1.0)),
+                                TrackProgress(value: widget.controller.busyProgress?.clamp(0.0, 1.0)),
                                 const SizedBox(height: 8),
                                 Row(
                                   children: [
-                                    const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)),
+                                    const TrackSpinner(size: TrackSpinnerSize.inline),
                                     const SizedBox(width: 8),
                                     Expanded(child: Text(widget.controller.busyLabel ?? '处理中…', style: tt.bodySmall)),
                                   ],

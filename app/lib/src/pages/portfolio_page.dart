@@ -28,6 +28,7 @@ import '../widgets/portfolio_headline.dart';
 import '../widgets/section_header.dart';
 import '../widgets/sync_menu_button.dart';
 import '../ui_error.dart';
+import '../widgets/loading/track_loading.dart';
 
 /// 盈亏区间预设（chip 作预设，与类型 / 是否绑指数 / 是否持有中可叠加）。
 enum _PnlPreset {
@@ -383,7 +384,7 @@ class _PortfolioPageState extends State<PortfolioPage> {
       );
     }
     final view = _view;
-    if (view == null) return const Center(child: CircularProgressIndicator());
+    if (view == null) return const TrackLoading();
     if (view.snapshot.isEmpty) return _empty(context);
 
     return RefreshIndicator(
@@ -729,15 +730,8 @@ class _PortfolioPageState extends State<PortfolioPage> {
     final tt = Theme.of(context).textTheme;
     final cs = Theme.of(context).colorScheme;
     final trade = context.trade;
-    Widget bar(double weight, Color color) => ClipRRect(
-          borderRadius: BorderRadius.circular(3),
-          child: LinearProgressIndicator(
-            value: weight.clamp(0.0, 1.0),
-            minHeight: 6,
-            backgroundColor: cs.surfaceContainerHighest,
-            valueColor: AlwaysStoppedAnimation<Color>(color),
-          ),
-        );
+    // 资产分布条：与全站进度条同一条 3px 圆角轨道，仅填充色按分类着色。
+    Widget bar(double weight, Color color) => TrackProgress(value: weight, color: color);
 
     Widget row(String label, String value, double weight, {Color? color}) => Padding(
           padding: const EdgeInsets.symmetric(vertical: 3),

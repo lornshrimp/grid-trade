@@ -13,6 +13,7 @@ import '../app_controller.dart';
 import '../format.dart';
 import '../widgets/top_toast.dart';
 import '../ui_error.dart';
+import '../widgets/loading/track_loading.dart';
 
 class _GridHistoryData {
   _GridHistoryData({required this.versions, this.selectedId, this.items = const []});
@@ -118,7 +119,7 @@ class _GridHistoryPageState extends State<GridHistoryPage> {
           if (snap.hasError) {
             return CenteredErrorPanel(error: snap.error, retry: _reload);
           }
-          if (!snap.hasData) return const Center(child: CircularProgressIndicator());
+          if (!snap.hasData) return const TrackLoading();
           final data = snap.data!;
           return ListenableBuilder(
             listenable: c,

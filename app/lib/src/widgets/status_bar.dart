@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../app_controller.dart';
 import '../job_receipt.dart';
 import '../trade_colors.dart';
+import 'loading/track_loading.dart';
 /// 底部状态条：执行中显示「分段进度 + 段内进度 + 约剩 N 秒 + 取消」（v1.0 需求 2.2），
 /// 结束后显示结果消息；有收据时可展开看分段耗时（需求 2.3）。
 class AppStatusBar extends StatefulWidget {
@@ -109,12 +110,12 @@ class _AppStatusBarState extends State<AppStatusBar> {
         mainAxisSize: MainAxisSize.min,
         children: [
           // 有进度（0..1）时显示确定进度条；未知阶段（null）保持滚动动画。
-          LinearProgressIndicator(minHeight: 3, value: c.busyProgress?.clamp(0.0, 1.0)),
+          TrackProgress(value: c.busyProgress?.clamp(0.0, 1.0)),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             child: Row(
               children: [
-                const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)),
+                const TrackSpinner(size: TrackSpinnerSize.inline),
                 const SizedBox(width: 10),
                 Expanded(child: Text(c.busyLabel ?? '', style: tt.bodySmall, overflow: TextOverflow.ellipsis)),
                 if (eta != null && eta > 0) ...[

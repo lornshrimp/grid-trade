@@ -20,6 +20,7 @@ import 'src/theme/app_theme.dart';
 import 'src/theme/tokens.dart';
 import 'src/ui_settings.dart';
 import 'src/widgets/status_bar.dart';
+import 'src/widgets/loading/track_loading.dart';
 
 /// 默认数据库文件路径：环境变量 GRID_TRADE_DB 优先，否则按平台放到用户数据目录。
 String defaultDbPath() {
@@ -136,8 +137,7 @@ class _DatabaseBootstrapAppState extends State<DatabaseBootstrapApp> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const SizedBox(
-                        width: 28, height: 28, child: CircularProgressIndicator(strokeWidth: 3)),
+                    const TrackSpinner(size: TrackSpinnerSize.block),
                     const SizedBox(height: 16),
                     const Text('正在打开加密数据库…'),
                     const SizedBox(height: 6),
@@ -232,7 +232,7 @@ class _RootGateState extends State<_RootGate> {
   Widget build(BuildContext context) {
     final show = _showOnboarding;
     if (show == null) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      return const Scaffold(body: TrackLoading());
     }
     if (show) {
       return OnboardingPage(

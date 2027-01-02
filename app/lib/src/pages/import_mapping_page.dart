@@ -16,6 +16,7 @@ import '../app_controller.dart';
 import '../format.dart';
 import '../theme/tokens.dart';
 import '../widgets/top_toast.dart';
+import '../widgets/loading/track_loading.dart';
 
 /// 向导完成后返回给数据管理页的结果。
 class ImportMappingResult {
@@ -413,7 +414,7 @@ class _ImportMappingPageState extends State<ImportMappingPage> {
             FilledButton.icon(
               onPressed: _importing || preview == null || preview.rows.isEmpty ? null : _doImport,
               icon: _importing
-                  ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
+                  ? const TrackSpinner(size: TrackSpinnerSize.inline)
                   : const Icon(Icons.check, size: 18),
               label: Text(_importing ? '导入并重算中…' : '确认导入${preview == null || preview.rows.isEmpty ? '' : ' ${preview.rows.length} 行'}'),
             ),

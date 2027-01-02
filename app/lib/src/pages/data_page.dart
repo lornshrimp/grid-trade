@@ -22,6 +22,7 @@ import '../widgets/recent_jobs_card.dart';
 import '../widgets/top_toast.dart';
 import '../ui_error.dart';
 import 'import_mapping_page.dart';
+import '../widgets/loading/track_loading.dart';
 
 class _DataPageData {
   _DataPageData({
@@ -868,7 +869,7 @@ class _DataPageState extends State<DataPage> {
           if (snap.hasError) {
             return CenteredErrorPanel(error: snap.error, retry: _reload);
           }
-          if (!snap.hasData) return const Center(child: CircularProgressIndicator());
+          if (!snap.hasData) return const TrackLoading();
           final data = snap.data!;
           return ListenableBuilder(
             listenable: c,
@@ -1581,7 +1582,7 @@ class _DataPageState extends State<DataPage> {
                               OutlinedButton.icon(
                                 onPressed: busy || _valTesting ? null : _testValuationEndpoint,
                                 icon: _valTesting
-                                    ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
+                                    ? const TrackSpinner(size: TrackSpinnerSize.inline)
                                     : const Icon(Icons.wifi_tethering, size: 18),
                                 label: Text(_valTesting ? '测试中…' : '测试连接'),
                               ),
@@ -1610,7 +1611,7 @@ class _DataPageState extends State<DataPage> {
                               FilledButton.icon(
                                 onPressed: busy || _valSyncing ? null : _syncValuations,
                                 icon: _valSyncing
-                                    ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
+                                    ? const TrackSpinner(size: TrackSpinnerSize.inline)
                                     : const Icon(Icons.cloud_sync_outlined),
                                 label: Text(_valSyncing ? '同步中…' : '同步估值'),
                               ),
@@ -2000,7 +2001,7 @@ class _SavedMappingsDialogState extends State<_SavedMappingsDialog> {
                     if (snap.hasError) {
                       return ErrorPanel(error: snap.error, compact: true);
                     }
-                    if (!snap.hasData) return const Center(child: CircularProgressIndicator());
+                    if (!snap.hasData) return const TrackLoading();
                     final list = snap.data!;
                     if (list.isEmpty) return Text('还没有保存过对应关系（在列映射向导第 3 步勾选「记住」即可保存）', style: tt.bodySmall);
                     return SingleChildScrollView(
