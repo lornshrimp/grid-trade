@@ -20,3 +20,6 @@ _analysis/
 
 # PBIX 导出的迁移数据（个人品种清单/分组系数/家庭事件；本地保留，不入库）
 tools/migration_data/*.csv
+
+# WorkBuddy 会话/工作区记忆（本机内部，不入库）
+.workbuddy/
