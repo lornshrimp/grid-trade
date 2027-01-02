@@ -276,6 +276,10 @@ class AppShell extends StatefulWidget {
 
 class _AppShellState extends State<AppShell> {
   int _index = NavPage.portfolio;
+
+  /// 侧栏选中项指示条定位用：选中图标的 key + 侧栏 Stack 的 key（v1.2 4.1）。
+  final _railKey = GlobalKey();
+  final _railStackKey = GlobalKey();
   late final List<Widget> _pages;
   final FocusNode _shellFocus = FocusNode(debugLabel: 'app-shell');
 
@@ -418,41 +422,63 @@ class _AppShellState extends State<AppShell> {
                         child: Icon(Icons.grid_on, size: 28, color: V2Colors.primary),
                       ),
                       Expanded(
-                        child: NavigationRail(
-                          backgroundColor: V2Colors.surface,
-                          selectedIndex: _index,
-                          onDestinationSelected: (i) => setState(() => _index = i),
-                          // 6 个入口：窗口不够高时只给选中项显示文字，避免标签被挤成两行/溢出。
-                          labelType: constraints.maxHeight >= 720
-                              ? NavigationRailLabelType.all
-                              : NavigationRailLabelType.selected,
-                          minWidth: 68,
-                          minExtendedWidth: 68,
-                          selectedIconTheme: const IconThemeData(size: 20, color: V2Colors.primary),
-                          unselectedIconTheme:
-                              const IconThemeData(size: 20, color: V2Colors.textSecondary),
-                          selectedLabelTextStyle: const TextStyle(
-                            fontSize: V2Type.label,
-                            fontWeight: FontWeight.w600,
-                            color: V2Colors.primary,
-                            fontFamilyFallback: kV2FontFallback,
-                          ),
-                          unselectedLabelTextStyle: const TextStyle(
-                            fontSize: V2Type.label,
-                            fontWeight: FontWeight.w600,
-                            color: V2Colors.textSecondary,
-                            fontFamilyFallback: kV2FontFallback,
-                          ),
-                          indicatorColor: V2Colors.primary.withValues(alpha: 0.10),
-                          indicatorShape: const RoundedRectangleBorder(
-                            borderRadius: BorderRadius.all(Radius.circular(V2Radius.sm)),
-                          ),
-                          destinations: [
-                            for (final d in _destinations)
-                              NavigationRailDestination(
-                                icon: Icon(d.icon, size: 20),
-                                label: Text(d.label),
+                        // 选中项左侧 3px 主色指示条：用选中图标的 key 定位，随窗口缩放/项数自动同步。
+                        child: Stack(
+                          key: _railStackKey,
+                          children: [
+                            Positioned.fill(
+                              child: NavigationRail(
+                                key: const Key('app-rail'),
+                                backgroundColor: V2Colors.surface,
+                                selectedIndex: _index,
+                                onDestinationSelected: (i) => setState(() => _index = i),
+                                // 6 个入口：窗口不够高时只给选中项显示文字，避免标签被挤成两行/溢出。
+                                labelType: constraints.maxHeight >= 720
+                                    ? NavigationRailLabelType.all
+                                    : NavigationRailLabelType.selected,
+                                minWidth: 68,
+                                minExtendedWidth: 68,
+                                selectedIconTheme: const IconThemeData(size: 20, color: V2Colors.primary),
+                                unselectedIconTheme:
+                                    const IconThemeData(size: 20, color: V2Colors.textSecondary),
+                                selectedLabelTextStyle: const TextStyle(
+                                  fontSize: V2Type.label,
+                                  fontWeight: FontWeight.w600,
+                                  color: V2Colors.primary,
+                                  fontFamilyFallback: kV2FontFallback,
+                                ),
+                                unselectedLabelTextStyle: const TextStyle(
+                                  fontSize: V2Type.label,
+                                  fontWeight: FontWeight.w600,
+                                  color: V2Colors.textSecondary,
+                                  fontFamilyFallback: kV2FontFallback,
+                                ),
+                                indicatorColor: V2Colors.primary.withValues(alpha: 0.10),
+                                indicatorShape: const RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.all(Radius.circular(V2Radius.sm)),
+                                ),
+                                destinations: [
+                                  for (var i = 0; i < _destinations.length; i++)
+                                    NavigationRailDestination(
+                                      icon: Icon(_destinations[i].icon, size: 20),
+                                      selectedIcon: KeyedSubtree(
+                                        key: _railKey,
+                                        child: Icon(_destinations[i].icon, size: 20),
+                                      ),
+                                      label: Text(_destinations[i].label),
+                                    ),
+                                ],
                               ),
+                            ),
+                            Positioned(
+                              left: 0,
+                              top: 0,
+                              bottom: 0,
+                              width: 68,
+                              child: IgnorePointer(
+                                child: CustomPaint(painter: _RailBarPainter(_railKey, _railStackKey)),
+                              ),
+                            ),
                           ],
                         ),
                       ),
@@ -519,4 +545,31 @@ class _AppShellState extends State<AppShell> {
   }
 }
 
+/// 侧栏选中项左侧 3px 主色指示条（v1.2 4.1）。
+/// 位置由「选中图标」相对侧栏 Stack 的坐标决定；找不到时静默不画，不影响导航。
+class _RailBarPainter extends CustomPainter {
+  _RailBarPainter(this.iconKey, this.stackKey);
 
+  final GlobalKey iconKey;
+  final GlobalKey stackKey;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final iconBox = iconKey.currentContext?.findRenderObject() as RenderBox?;
+    final stackBox = stackKey.currentContext?.findRenderObject() as RenderBox?;
+    if (iconBox == null || stackBox == null || !iconBox.hasSize || !stackBox.hasSize) return;
+    final iconTopLeft = iconBox.localToGlobal(Offset.zero, ancestor: stackBox);
+    // 以图标矩形向上下各扩到该项的可视胶囊高度（图标 20 + 上下各 8 = 36）。
+    final top = (iconTopLeft.dy - 8).clamp(0.0, size.height);
+    final h = (iconBox.size.height + 16).clamp(0.0, size.height - top);
+    final rect = Rect.fromLTWH(0, top, 3, h);
+    canvas.drawRRect(
+      RRect.fromRectAndCorners(rect,
+          topRight: const Radius.circular(2), bottomRight: const Radius.circular(2)),
+      Paint()..color = V2Colors.primary,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _RailBarPainter oldDelegate) => true;
+}
