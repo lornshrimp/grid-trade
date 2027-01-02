@@ -209,22 +209,24 @@
 | `#4475A7` | `#FFFFFF` | 主色 on 白（链接 / 选中图标） | 4.83:1 | ≥4.5:1 | 过 |
 | `#4475A7` | `#F6F7F9` | 主色 on 页底 | 4.51:1 | ≥4.5:1 | 过（贴近阈值） |
 | `#4475A7` | `#EDEFF3` | 焦点环 on surfaceAlt（非文本） | 4.20:1 | ≥3:1 | 过 |
-| `#B4541F` | `#FBEEE6` | 涨文字 on upSoft 底 | **4.37:1** | ≥4.5:1 | **不达标 → UI-01（P1）** |
-| `#2E7D4F` | `#E9F3EC` | 跌文字 on downSoft 底 | **4.44:1** | ≥4.5:1 | **不达标 → UI-01（P1）** |
+| `#B4541F` | `#FBEEE6` | 涨文字 on upSoft 底（**已废弃为 chip 字色**） | **4.37:1** | ≥4.5:1 | 不达标 → UI-01（初查）；Wave 4.1 后 chip 改用下两行 |
+| `#2E7D4F` | `#E9F3EC` | 跌文字 on downSoft 底（**已废弃为 chip 字色**） | **4.44:1** | ≥4.5:1 | 不达标 → UI-01（初查）；Wave 4.1 后 chip 改用下两行 |
+| `#A34A18` | `#FBEEE6` | 涨 chip 前景 `upOnSoft` on upSoft 底（Wave 4.1 起） | **5.20:1** | ≥4.5:1 | **过（UI-01 已解决）** |
+| `#276B44` | `#E9F3EC` | 跌 chip 前景 `downOnSoft` on downSoft 底（Wave 4.1 起） | **5.65:1** | ≥4.5:1 | **过（UI-01 已解决）** |
 | `#D7E0EA` | `#FFFFFF` | 卡片边框（非文本） | 1.33:1 | ≥3:1（若承担边界语义） | **不足 → UI-02（P2，记录）** |
 
-> 结论：文字/控件对比度除 **UI-01（买卖 chip 的 soft 底）** 外全部达标；边框对比度不足（UI-02）是 v1.2 已知取舍（DEC-040 说明「卡 = surface + 1px border」），按 P2 记录并给排期。
+> 结论：**Wave 4.1 后文字/控件对比度全部达标**（买卖 chip 字色改用 `upOnSoft #A34A18` / `downOnSoft #276B44`，见上表末两行）；边框 `1.33:1` 是 v1.2 已知取舍（DEC-040「卡 = surface + 1px border」），按 P2 记录并给排期。复查记录见 `review-v1.2.md` §4 复验 1。
 
 - **键盘**：Tab 顺序 = 视觉顺序（侧栏 → 页头 → 结论条链接 → 子导航 → 筛选 → 表格 → 状态条）；`Ctrl+1..6` 切一级页、`F5` 同步、`Ctrl+F` 聚焦搜索、`Esc` 关弹层；焦点环可见且不被吸顶栏遮挡；模态（抽屉 / 对话框）焦点陷阱、`Esc` 关闭。
 - **触控目标**：桌面指针目标 ≥ 24×24（WCAG 2.5.8）；本应用按钮高 32、图标按钮 ≥ 32、筛选 chip 高约 22–24（贴近阈值，**登记 UI-03 P2**）。
-- **语义与读屏**：`h1` 唯一；表格有 `<thead>` 表头（`DataTable`/`DataColumn`）；主数字 `Semantics(container:true, label: 标题+数值+副行)`；图标按钮有 Tooltip/`Semantics(label)`；空态与装饰图不抢读屏；`ErrorPanel` 用 `Semantics(liveRegion)`（**现状未接线，登记 UI-04 P2**）。
+- **语义与读屏**：`h1` 唯一；表格有 `<thead>` 表头（`DataTable`/`DataColumn`）；主数字 `Semantics(container:true, label: 标题+数值+副行)`；图标按钮有 Tooltip/`Semantics(label)`；空态与装饰图不抢读屏；`ErrorPanel` 需 `Semantics(liveRegion)`（**现状未接线 → review `UI-07` P2，排 v1.3**）。
 - **不靠颜色单独传达**：涨跌带 `+/-` 号；状态是「点 + 文字」；动作列是文字（买/卖/建底仓/无需动作）；错误有图标 + 文字；选中 chip 有底色 + 加粗。
 - **缩放与重排**：200% 文字放大不截断（`text_scale_test.dart` 既有断言）；窄屏 <1000 不横向滚动页面（表格容器内部可滚）。
 
 ## 10. UI 验收标准（可测）
 
 - [x] 每屏只有 1 个主按钮；首屏 5 秒可判断页面用途与主操作（页头 `同步行情并计算` 唯一 `FilledButton`；空态 / 错误态各 1 主按钮）。
-- [x] 正文与所有文本 / 控件 / 焦点环对比度达到 §9 阈值（除 UI-01 需修；其余实测见 §9 表）。
+- [x] 正文与所有文本 / 控件 / 焦点环对比度达到 §9 阈值（实测见 §9 表；**UI-01 已于 Wave 4.1 修复并复验：5.20 / 5.65**）。
 - [x] 触控 / 指针目标 ≥ 24×24（UI-03 记录 chip 贴近阈值）。
 - [x] 第 6 节状态已实现或已登记（默认 / 空·首次 / 加载 / 成功 / 失败 / 部分失败 / 离线 / 极限 已实现；空·无结果 已实现；无权限 N/A）。
 - [x] 样式代码只引用设计令牌（`fontSize:` 只在 `app_theme.dart` 与 `main.dart:445,451` 用 `V2Type.*`；`CircularProgressIndicator` / `LinearProgressIndicator` 只在 `widgets/loading/track_loading.dart`）。
@@ -235,10 +237,10 @@
 - [x] 设计令牌：`app/lib/src/theme/tokens.dart`（`V2Colors`/`V2Space`/`V2Radius`/`V2Type`）、`app/lib/src/theme/app_theme.dart`；**本轮无新增 token**。
 - [x] 界面规格：本文档 + `docs/design/prototypes/{portfolio-main,portfolio-empty,portfolio-loading,portfolio-error}.{html,png}` + `docs/design/review-v1.2.md`（V4 评审）。
 - [ ] 建议拆分的任务（交项目经理写入 `tasks.md`，见 `.kiro/specs/v1.2-design-closure/tasks.md` 的 Wave 4 后续）：
-  - [ ] 修 `UI-01`：买卖 chip 改用可达标的前景（如 `up` 赭石改深一档至 ≥4.5，或白底 chip + 文字）
-  - [ ] 接线 `MediaQuery.disableAnimations`（减少动效）
-  - [ ] 接线深色主题（`appTheme(brightness: Brightness.dark)` 已有 `_darkScheme`，未接 `MaterialApp.darkTheme`）
-  - [ ] `ErrorPanel` 加 `Semantics(liveRegion)`、筛选 chip 提高点击高度到 28
+  - [x] 修 `UI-01`：买卖 chip 改用可达标的前景（Wave 4.1：`upOnSoft #A34A18` 5.20 / `downOnSoft #276B44` 5.65，已复验）
+  - [x] 接线 `MediaQuery.disableAnimations`（减少动效）（Wave 4.3：`track_loading.dart` 静态圆环 / 静态条 + `track_loading_test.dart`，已复验）
+  - [ ] 接线深色主题（`appTheme(brightness: Brightness.dark)` 已有 `_darkScheme`，未接 `MaterialApp.darkTheme`）→ v1.3 `UI-06`
+  - [ ] `ErrorPanel` 加 `Semantics(liveRegion)`、筛选 chip 提高点击高度到 28 → v1.3 `UI-07` / `UI-03`
   - [ ] 真实显示器 1440×900 人工走查 6 页（RDP 会话下窗口不同步，未完成）
 - [x] 待拍板 / 假设（已按专业建议默认执行并记入 `docs/decision-log.md`）：`DEC-043`（V0 竞品研究落盘与降级稿替代 Ardot 正式稿）、`DEC-044`（界面规格模板落盘 `SCREEN_SPEC.md`）、`DEC-045`（新建 `v1.2-design-closure` spec 承接 V0→V4 闭环，不重开已 18/18 的 `v1.2-visual-system`）。
 

@@ -117,3 +117,43 @@
 4. `docs(handoff): 交接台账 + 交接报告 + DEC-043…046 + 文档索引/台账同步`
 
 > 每批只提交本轮相关文件；`packages/data/...cash` 等**不提交**。
+
+---
+
+## 7. 附录：Wave 4 热修与 V4 复验 1（2027-01-02 同日，用户指令后执行）
+
+> 用户原话：「先做 Wave 4.1–4.3 热修，做完再重跑 V4」。本附录只记**结果**，不改上文历史记录。
+
+### 7.1 做了什么
+
+| 任务 | 改动 | 文件 |
+| --- | --- | --- |
+| 4.1 UI-01 | `TradeColors` 增 `upOnSoft #A34A18` / `downOnSoft #276B44`（on upSoft/downSoft = 5.20 / 5.65）；`intl` 对调；`_kindChip` 用它们作前景 | `app/lib/src/trade_colors.dart`、`app/lib/src/pages/brief_page.dart` |
+| 4.2 UI-02 | 8 处 `circular(10)` → 6 面板 `V2Radius.md` + 2 胶囊 `V2Radius.pill`；`ErrorPanel` padding `14` → `V2Space.md` | `brief_page.dart`、`dashboard_page.dart`×2、`portfolio_page.dart`、`review_page.dart`、`ui_error.dart`、`freshness_bar.dart`、`index_link_batch_dialog.dart` |
+| 4.3 UI-04 | `TrackSpinner` 读 `MediaQuery.maybeDisableAnimationsOf` → 静态圆环；`TrackProgress` 不确定项 → 0.2 静态条 | `app/lib/src/widgets/loading/track_loading.dart`、`app/test/track_loading_test.dart`（新） |
+| 4.4 复验 | 回填 `review-v1.2.md` §4 复验 1「通过」、问题单状态、`SCREEN_SPEC.md` §9/§10/§11 | `docs/design/review-v1.2.md`、`docs/design/SCREEN_SPEC.md` |
+
+### 7.2 校验
+
+- `flutter analyze`：**No issues found**。
+- `flutter test`：**158 passed**（原 155；`trade_colors_test` +2 测、`track_loading_test.dart` 新增 4 测）。
+- `grep -rn "circular(10)" app/lib`：**0 命中**。
+- 对比度复算：`#A34A18 on #FBEEE6 = 5.20`、`#276B44 on #E9F3EC = 5.65`（原 4.37 / 4.44）。
+- `check_spec.py .kiro --spec v1.2-design-closure`：**校验通过**（23 条验收标准 / 15 个任务：**已完成 15 / 未完成 0**，全部任务已勾选）。
+- 契约未动：`packages/` 零改动、`Key(...)` 零改名、无新增依赖、未执行 `flutter clean`。
+
+### 7.3 四道闸门（Wave 4 部分）
+
+| 闸门 | 结论 |
+| --- | --- |
+| ① 密钥 / 凭据 | 改动只涉及色值常量、圆角 / 间距 token、`MediaQuery` 读取 → 无凭据——**通过** |
+| ② 个人数据 / 脱敏 | 未引入任何真实资产数字或路径——**通过** |
+| ③ 依赖 | `pubspec` 零改动——**通过** |
+| ④ 范围 / 契约 | 未改口径、未改 `Key`、未改 `packages/`；改动限于 `app/lib` 的 9 个文件 + `app/test` 2 个文件——**通过** |
+
+### 7.4 复盘态势（更新）
+
+- `v1.2-design-closure`：**15/15 全部完成**；V4 复验 1 通过（P0=0 / P1=0，P2×3 排 v1.3，UI-06 暗色转 v1.3）。
+- **降级仍是事实**：Ardot 正式稿缺位（`D-08`），连接器恢复后回补 6 屏并重跑 V4。
+- 待用户拍板：`D-07`（`v1.3` spec 何时开、暗色 + 窄屏 + UI-03/07 是否一并）。
+

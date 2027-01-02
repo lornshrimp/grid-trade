@@ -91,12 +91,12 @@
 
 | 编号 | 位置 | 问题 | 依据 | 证据 | 影响 | 级别 | 改法 | 状态 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| UI-01 | 决策台 · 买卖动作 chip（`brief_page.dart:412-426`） | 涨/跌文字压在 soft 底上对比度不足 | WCAG 1.4.3；`SCREEN_SPEC` §9 | `#B4541F on #FBEEE6 = 4.37:1`；`#2E7D4F on #E9F3EC = 4.44:1`（均 <4.5） | 弱视 / 低亮度屏上买卖文字偏淡 | **P1** | 两选一：① chip 前景改深一档 `#A34A18`（on upSoft 5.20:1）与 `#276B44`（on downSoft 5.65:1），soft 底不动；② 或 chip 改白底 + 原色文字（`up on #FFFFFF = 4.97` / `down on #FFFFFF = 5.05`，已达 4.5）。**建议 ①**（改动最小、保留 soft 语言；需 `trade_colors_test` 同步加断言） | 待修（v1.2 热修，DEC 记 `D-04`） |
-| UI-02 | `ErrorPanel`（`ui_error.dart:160`）等 8 处 | 圆角 `10`、内边距 `14` 不在 token 体系（圆角 3 档 / 间距 6 档） | §5 组件状态；§7 token 复用 | `BorderRadius.circular(10)` 命中 8 处：`ui_error.dart:160`、`brief_page.dart:423`、`dashboard_page.dart:609,1218`、`portfolio_page.dart:1677`、`review_page.dart:142`、`freshness_bar.dart:96`、`index_link_batch_dialog.dart:650` | 同一语义（小胶囊 / 面板）出现 10 与 4/8/999 混用，视觉不一致 | **P1** | 改为 `V2Radius.md`（8）或 `V2Radius.pill`（999）；`ErrorPanel` padding 14 → `V2Space.md`（12）。**不改变任何 Key / 文案** | 待修（v1.2 热修，`D-04`） |
+| UI-01 | 决策台 · 买卖动作 chip（`brief_page.dart:412-426`） | 涨/跌文字压在 soft 底上对比度不足 | WCAG 1.4.3；`SCREEN_SPEC` §9 | `#B4541F on #FBEEE6 = 4.37:1`；`#2E7D4F on #E9F3EC = 4.44:1`（均 <4.5） | 弱视 / 低亮度屏上买卖文字偏淡 | **P1** | 两选一：① chip 前景改深一档 `#A34A18`（on upSoft 5.20:1）与 `#276B44`（on downSoft 5.65:1），soft 底不动；② 或 chip 改白底 + 原色文字（`up on #FFFFFF = 4.97` / `down on #FFFFFF = 5.05`，已达 4.5）。**建议 ①**（改动最小、保留 soft 语言；需 `trade_colors_test` 同步加断言） | **已解决**（Wave 4.1，2027-01-02） |
+| UI-02 | `ErrorPanel`（`ui_error.dart:160`）等 8 处 | 圆角 `10`、内边距 `14` 不在 token 体系（圆角 3 档 / 间距 6 档） | §5 组件状态；§7 token 复用 | `BorderRadius.circular(10)` 命中 8 处：`ui_error.dart:160`、`brief_page.dart:423`、`dashboard_page.dart:609,1218`、`portfolio_page.dart:1677`、`review_page.dart:142`、`freshness_bar.dart:96`、`index_link_batch_dialog.dart:650` | 同一语义（小胶囊 / 面板）出现 10 与 4/8/999 混用，视觉不一致 | **P1** | 改为 `V2Radius.md`（8）或 `V2Radius.pill`（999）；`ErrorPanel` padding 14 → `V2Space.md`（12）。**不改变任何 Key / 文案** | **已解决**（Wave 4.2，2027-01-02） |
 | UI-03 | 筛选 chips（`portfolio_page` 筛选区） | chip 高度约 22–24，贴近 WCAG 2.5.8 的 24 下限 | WCAG 2.5.8 | `portfolio-main.html` chip `padding:2px 10px` + 12px 行高 | 指针目标偏小，小屏更明显 | **P2** | chip 上下 padding 加到 ≥3px（总高 ≥28）；或保持视觉、扩大热区（`InkWell` + `minHeight: 28`） | 待排期（v1.3） |
-| UI-04 | 全局动效（`app/lib`） | 未接线「减少动效」（`MediaQuery.disableAnimations`） | §6 动效；`SCREEN_SPEC` §7 | `app/lib` 无 `disableAnimations` / `prefers-reduced-motion` 命中；静态稿已写 `@media (prefers-reduced-motion: reduce)` | 系统开启减少动态的用户仍看到 shimmer / 旋转 | **P1** | 在骨架 shimmer 与 `track_loading` 的旋转处读 `MediaQuery.of(context).disableAnimations`，为 true 时改为静态骨架/静态指示 | 待修（v1.2 热修，`D-04`） |
+| UI-04 | 全局动效（`app/lib`） | 未接线「减少动效」（`MediaQuery.disableAnimations`） | §6 动效；`SCREEN_SPEC` §7 | `app/lib` 无 `disableAnimations` / `prefers-reduced-motion` 命中；静态稿已写 `@media (prefers-reduced-motion: reduce)` | 系统开启减少动态的用户仍看到 shimmer / 旋转 | **P1** | 在骨架 shimmer 与 `track_loading` 的旋转处读 `MediaQuery.of(context).disableAnimations`，为 true 时改为静态骨架/静态指示 | **已解决**（Wave 4.3，2027-01-02） |
 | UI-05 | 静态稿 `portfolio-main.html:92-93` | `health-row` 用 `13px` 字号与 `96px / 1.4fr / 72px` 网格 | §4 节奏；字号 6 档 | 13px ∉ {30,20,15,14,12,11}；96/72 ∉ 4·8 基准 | **仅影响静态稿→实现的翻译**：若照抄会破坏 6 档字号 | **P2** | 视为**静态稿示意值**，实现须用 `V2Type.body`(14) / `V2Type.caption`(12) 与 `V2Space`；在 `SCREEN_SPEC` §4 已注明「静态稿为示意，实现按 token」 | 记录（不修静态稿） |
-| UI-06 | 暗色主题（`main.dart`） | `_darkScheme()` 已存在但 `MaterialApp.darkTheme` 未接 | §7 暗色模式（P1 判据） | `main.dart` 无 `darkTheme:`；v1.2 范围明写「本轮只做浅色」 | 暗色用户得到系统浅色 | **P1（排 v1.3）** | 接线 `themeMode`（跟随系统）+ `darkTheme: appTheme(brightness: Brightness.dark)`；逐页验对比度 | 待排期（v1.3，本轮范围外） |
+| UI-06 | 暗色主题（`main.dart`） | `_darkScheme()` 已存在但 `MaterialApp.darkTheme` 未接 | §7 暗色模式（P1 判据） | `main.dart` 无 `darkTheme:`；v1.2 范围明写「本轮只做浅色」 | 暗色用户得到系统浅色 | **P1（排 v1.3）** | 接线 `themeMode`（跟随系统）+ `darkTheme: appTheme(brightness: Brightness.dark)`；逐页验对比度 | 转 v1.3（范围外；复验 1 未复验） |
 | UI-07 | `ErrorPanel`（`ui_error.dart:154`） | 缺 `Semantics(liveRegion)`，读屏不主动播报错误 | WCAG 4.1.3；§8 | 源码无 `liveRegion` | 读屏用户需手动导航才知出错 | **P2** | 外层包 `Semantics(liveRegion: true, container: true)` | 待排期（v1.3） |
 
 > 字段口径与模板 §10.1 一致：编号 / 位置 / 问题 / 依据 / 证据 / 影响 / 级别 / 改法 / 状态（复验结论见 §4）。
@@ -106,11 +106,22 @@
 | 轮次 | 日期 | 范围 | P0 未过 | P1 未过 | P2 记录 | 结论 |
 | --- | --- | --- | --- | --- | --- | --- |
 | 初查 | 2027-01-02 | 4 屏静态稿 + 实现级抽查（6 页 + 令牌） | 0 | 4（UI-01/02/04/06） | 3（UI-03/05/07） | **不通过** |
-| 复验 1（计划） | 待 `v1.2-design-closure` Wave 4 完成 | UI-01 / UI-02 / UI-04 修复后 | 0 | 0（UI-06 已明示排 v1.3 范围外） | 3 | 通过（P2 排期；UI-06/07 转 v1.3） |
+| 复验 1 | 2027-01-02 | Wave 4.1–4.3 热修后（UI-01 / UI-02 / UI-04 逐条复验；`flutter analyze` 0 · `flutter test` 158 全绿） | 0 | 0（UI-06 明示排 v1.3，范围外） | 3（UI-03/05/07） | **通过**（P2 排期；UI-06/07 转 v1.3） |
+
+**复验 1 逐条证据**（Wave 4.1–4.3，2027-01-02；决策状态见 `docs/handoff/DECISIONS.md` `D-06`）：
+
+| 编号 | 复验方式 | 结果 | 状态 |
+| --- | --- | --- | --- |
+| UI-01 | `contrastRatio(upOnSoft #A34A18, upSoft #FBEEE6) = 5.20`；`contrastRatio(downOnSoft #276B44, downSoft #E9F3EC) = 5.65`；`intl` 对调后同值；`trade_colors_test.dart` 新增「≥4.5」与「原组合 <4.5 锁定成因」两测通过 | 达标（原 4.37 / 4.44） | **已解决** |
+| UI-02 | `grep -rn "circular(10)" app/lib` → 0 命中；8 处改 `V2Radius.md`（6 面板） / `V2Radius.pill`（2 胶囊）；`ErrorPanel` padding `V2Space.md`（12） | 达标 | **已解决** |
+| UI-04 | `MediaQuery.maybeDisableAnimationsOf(context)` 接入 `TrackSpinner`（静态圆环）/ `TrackProgress`（不确定项 0.2 静态条）；`track_loading_test.dart` 4 测通过（含 `MediaQueryData(disableAnimations: true)`） | 达标 | **已解决** |
+| UI-06 | 仍 `main.dart` 无 `darkTheme:`（v1.2 范围外） | — | 转 v1.3（**未复验**） |
 
 **通过口径**（模板 §10.2）：**P0 = 0 且 P1 = 0** 才可进入上线 / 交付；P2 可记录并排期，不阻断。
 
-**当前结论**：初查 **不通过**（4 条 P1）。其中 **UI-01 / UI-02 / UI-04 为 v1.2 热修**（`v1.2-design-closure` Wave 4，改完即可复验转绿）；**UI-06（暗色）本轮范围外**，已明示转 v1.3 并在 `SCREEN_SPEC` §10 保持 `[ ]` 未勾。**不阻断本轮文档与 spec 交付**（本轮交付为设计文档 + spec 三件套，不含代码）；**代码热修后必须复验并回填本表复验 1 行**。
+**当前结论**：**复验 1 通过** — 初查的 4 条 P1 中，UI-01 / UI-02 / UI-04 已在 Wave 4 修复并逐条复验（见上表）；UI-06（暗色）按 v1.2「只做浅色」范围明示转 v1.3，在 `SCREEN_SPEC` §10 保持 `[ ]` 未勾。P2 三条（UI-03 / UI-05 / UI-07）记录并排 v1.3，不阻断。**设计闭环在本轮范围内收口**；`v1.2-design-closure` 的 Wave 4 任务由项目经理按 QA 结论勾选（`tasks.md` 4.1–4.4）。
+
+> **降级仍是事实**：复验对象是**降级静态稿**与实现；Ardot 正式稿缺位（`D-08`）不因本次复验而消失 — 连接器恢复后仍需回 Ardot 补画 6 屏并**重跑 V4**（保留本表为「降级稿版复验 1」记录）。
 
 ## 5. 本轮范围外（转 v1.3）
 

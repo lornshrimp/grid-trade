@@ -1,6 +1,6 @@
 # v1.2 设计闭环（design-closure）— 设计（design）
 
-> 状态：**设计完成；V0→V4 文档已交付，Wave 4 代码热修待实施**，2027-01-02。对应需求见同目录 `requirements.md`（需求 1–7）；任务拆分见 `tasks.md`（5 个 Wave，7 项任务：前 4 个 Wave 文档已完成，Wave 4 未做）。
+> 状态：**全部完成（V0→V4 文档 + Wave 4 热修 + 复验 1 通过）**，2027-01-02。对应需求见同目录 `requirements.md`（需求 1–7）；任务拆分见 `tasks.md`（5 个 Wave，7 项任务：文档 4 个 Wave + Wave 4 热修 4.1–4.4，全部完成）。
 > 依据：`docs/design/competitor-ui-research.md`（V0）、`docs/design/2027-01-02-direction.md`（V1 + §7）、`docs/design/v1.2-design-system.md`（V2 + §8）、`docs/design/SCREEN_SPEC.md`（逐屏规格）、`docs/design/review-v1.2.md`（V4）、`docs/design/prototypes/*`（V3 降级静态稿）。
 > 硬约束：`app/lib` 内 UI 用 `import 'package:material_ui/material_ui.dart';`；禁 `SnackBar(`；**不新增第三方依赖**；**不改 `packages/`**；**不改任何 `Key(...)` 名称**；不再执行 `flutter clean`；中文路径下 Flutter 命令先 `subst X:` 或 `pwsh -File tools/build_windows.ps1`。
 
@@ -31,9 +31,9 @@ V4 review-v1.2.md（UI-01…07） ──► Wave 4 热修（UI-01/02/04）──
 | `docs/design/SCREEN_SPEC.md` | V3 规格 | 已落盘（11 节） |
 | `docs/design/review-v1.2.md` | V4 | 已落盘（4 P1 / 3 P2） |
 | `docs/handoff/DECISIONS.md`、`docs/handoff/2027-01-02-design-closure.md` | 交接 | 已落盘 |
-| `app/lib/src/trade_colors.dart`（或 `brief_page.dart`）色值 | 热修 UI-01 | **待做** |
-| 8 处 `circular(10)` → token | 热修 UI-02 | **待做** |
-| `widgets/loading/track_loading.dart` + 骨架 shimmer 的 `disableAnimations` | 热修 UI-04 | **待做** |
+| `app/lib/src/trade_colors.dart`（或 `brief_page.dart`）色值 | 热修 UI-01 | **已完成**（`upOnSoft #A34A18` / `downOnSoft #276B44`；`brief_page._kindChip` 改用） |
+| 8 处 `circular(10)` → token | 热修 UI-02 | **已完成**（6 处 `V2Radius.md` + 2 处 `V2Radius.pill`；`ErrorPanel` padding `V2Space.md`） |
+| `widgets/loading/track_loading.dart` + 骨架 shimmer 的 `disableAnimations` | 热修 UI-04 | **已完成**（`TrackSpinner` 静态圆环 / `TrackProgress` 静态条；`track_loading_test.dart` 4 测） |
 
 ## 3. V3 降级路径（为何这样处理）
 

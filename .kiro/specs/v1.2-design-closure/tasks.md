@@ -1,6 +1,6 @@
 # v1.2 设计闭环（design-closure）— 任务（tasks）
 
-> 状态：**文档 4/7 已完成；Wave 4 代码热修 0/3 未做**，2027-01-02。
+> 状态：**全部完成（4/7 文档 + Wave 4 热修 4.1–4.4）**，2027-01-02。复验 1 通过：`flutter analyze` 0 · `flutter test` 158 全绿。
 > 前置：`v1.2-visual-system` 18/18（不重开）、`v1.1-valuation-autolink` 23/23。
 > 执行约定：中文路径下 Flutter 命令先 `subst X:` 到仓库或用 `pwsh -File tools/build_windows.ps1`；`app/lib` 内 UI 用 `import 'package:material_ui/material_ui.dart';`；禁止 `SnackBar(`；**不新增第三方依赖**；**不改 `packages/`**；**不改任何 `Key(...)` 名称**；不再执行 `flutter clean`。
 > 验收引用：每项任务末尾 `_Requirements: N.M_` 指向 `requirements.md` 的验收标准；Wave 4 每项完成后跑 `flutter analyze` 与 `flutter test` 再勾选。
@@ -58,23 +58,23 @@
   _Requirements: 7.1_
   - 交接报告含：全景态势、安全审计四道闸门、产品蓝图对照（`docs/blueprint/PRODUCT_BLUEPRINT.md` 不存在 → `[assumption]` 以 `.kiro/steering/product.md` 为准）、验收与遗留。
 
-## Wave 4：v1.2 热修（需求 6，**未做**）
+## Wave 4：v1.2 热修（需求 6，**已完成**）
 
-- [ ] 4.1 修 UI-01：买卖 chip 对比度 ≥4.5（新增 `upOnSoft #A34A18` / `downOnSoft #276B44`，`trade_colors_test` 加断言）
+- [x] 4.1 修 UI-01：买卖 chip 对比度 ≥4.5（新增 `upOnSoft #A34A18` / `downOnSoft #276B44`，`trade_colors_test` 加断言）
   _Requirements: 6.1_
   - 方案 A（推荐）：`TradeColors` 加两常量并在 `_kindChip` 使用；`intl` 同步对调。
   - 验证：`contrastRatio(upOnSoft, upBg) >= 4.5`、`contrastRatio(downOnSoft, downBg) >= 4.5`；`flutter test` 全绿。
 
-- [ ] 4.2 修 UI-02：8 处 `circular(10)` → token，`ErrorPanel` padding 14 → 12
+- [x] 4.2 修 UI-02：8 处 `circular(10)` → token，`ErrorPanel` padding 14 → 12
   _Requirements: 6.2_
   - 面板类 → `V2Radius.md`；胶囊类 → `V2Radius.pill`；不改 `Key` / 文案。
   - 验证：`grep -rn "circular(10)" app/lib` 为空；`flutter test` 全绿。
 
-- [ ] 4.3 修 UI-04：减少动效接线（`disableAnimations` → 静态骨架 / 静态指示器）+ 测试
+- [x] 4.3 修 UI-04：减少动效接线（`disableAnimations` → 静态骨架 / 静态指示器）+ 测试
   _Requirements: 6.3_
   - 验证：新增 widget 测试在 `MediaQueryData(disableAnimations: true)` 下无动画；`flutter analyze` 0。
 
-- [ ] 4.4 复验并回填 `review-v1.2.md` §4「复验 1」行（UI-01/02/04 → 已复验通过）
+- [x] 4.4 复验并回填 `review-v1.2.md` §4「复验 1」行（UI-01/02/04 → 已复验通过）
   _Requirements: 6.4_
 
 ## 交付顺序

@@ -36,6 +36,7 @@
 | DEC-044 | 2027-01-02 | 设计 | 界面规格书落盘位置与形态 | 新增 `docs/design/SCREEN_SPEC.md`（模板 11 节 + 状态矩阵 11 行 + 实测对比度表 + 交接清单），作为组合页唯一逐屏规格；`v1.2-design-system.md` 保留为设计系统，不合并 | 默认采用（待评估） |
 | DEC-045 | 2027-01-02 | 规划 | 承接 V0→V4 闭环与热修：新建 spec 还是重开 `v1.2-visual-system` | 新建 `.kiro/specs/v1.2-design-closure/` 三件套（7 项任务：4 文档完成 + Wave 4 三条热修未做）；`v1.2-visual-system` 保持 31 AC / 18 任务不动 | 默认采用（待评估） |
 | DEC-046 | 2027-01-02 | 设计 | V4 评审出的 3 条 P1 是否本轮一并改代码 | 本轮只交文档与 spec（用户请求为「竞品分析 + 更新界面设计方案 + spec 三件套」）；UI-01/02/04 登记为 `v1.2-design-closure` Wave 4 待做，UI-06（暗色）转 v1.3 | 默认采用（待评估） |
+| DEC-047 | 2027-01-02 | 设计 / 实现 | Wave 4 热修是否按 V4 评审的改法执行（UI-01/02/04） | 执行：按方案 A 加 `upOnSoft/downOnSoft`、`circular(10)` 全归 token、`disableAnimations` 接线；复验 1 通过 | 用户拍板·已执行 |
 
 ## DEC-001 自动开发定时任务补写 `v0.9.1` spec 三件套
 
@@ -765,3 +766,22 @@
 - 当前决定：A。
 - 状态：默认采用（待评估）
 - 影响范围与修改点：`docs/design/review-v1.2.md` §4「复验 1（计划）」行；`.kiro/specs/v1.2-design-closure/tasks.md` Wave 4 保持未 `[x]`。无代码改动。
+
+
+## DEC-047 Wave 4 热修按 V4 评审改法执行并重跑复验（用户拍板）
+
+- 日期：2027-01-02
+- 阶段：实现 / 复验
+- 来源：`docs/design/review-v1.2.md`（UI-01 / UI-02 / UI-04）、`.kiro/specs/v1.2-design-closure/tasks.md` Wave 4、用户指令「先做 Wave 4.1–4.3 热修，做完再重跑 V4」
+- 需要决定什么：三条 P1 的具体改法（UI-01 选方案 A 还是 B；UI-02 哪些归 `md` 哪些归 `pill`；UI-04 接到哪一层）。
+- 为什么需要记一笔：改动触碰 `trade_colors.dart`（所有人可见的涨跌色）与 7 个页面的圆角 / 间距，虽不改口径，但需可回溯。
+- 备选方案与取舍：
+  - **UI-01**：A（采用）`TradeColors` 新增 `upOnSoft #A34A18`（on `#FBEEE6` = 5.20）、`downOnSoft #276B44`（on `#E9F3EC` = 5.65），`brief_page._kindChip` 用它们作前景；`intl` 方案同步对调。B（白底 + 原色 4.97/5.05）放弃：会丢掉 chip 的 soft 语义底色。
+  - **UI-02**：面板 → `V2Radius.md`（`dashboard_page` 两处、`portfolio_page`、`review_page`、`ui_error`、`freshness_bar`）；胶囊 → `V2Radius.pill`（`brief_page._kindChip`、`index_link_batch_dialog` 的置信 chip）；`ErrorPanel` padding `EdgeInsets.all(14)` → `V2Space.md`（12）。
+  - **UI-04**：`MediaQuery.maybeDisableAnimationsOf(context)` 读在 `TrackSpinner` / `TrackProgress` 内（两处是 app 里仅有的 `CircularProgressIndicator`/`LinearProgressIndicator`，有源码守卫测试）；减少动效时 `TrackSpinner` 输出同尺寸 / 同色 / 同描边的静态圆环，`TrackProgress` 的不确定项改为 0.2 静态填充，有值项不变。放弃另建一套「静态骨架」：现状没有 shimmer。
+- 我的建议（默认执行）：A + 上述归类 + 在 `track_loading.dart` 内接线。
+- 当前决定：执行。
+- 状态：用户拍板·已执行
+- 用户反馈：「先做 Wave 4.1–4.3 热修，做完再重跑 V4」。
+- 影响范围与修改点：`app/lib/src/trade_colors.dart`、`app/lib/src/pages/brief_page.dart`、`app/lib/src/pages/dashboard_page.dart`、`app/lib/src/pages/portfolio_page.dart`、`app/lib/src/pages/review_page.dart`、`app/lib/src/ui_error.dart`、`app/lib/src/widgets/freshness_bar.dart`、`app/lib/src/widgets/index_link_batch_dialog.dart`、`app/lib/src/widgets/loading/track_loading.dart`；测试 `app/test/trade_colors_test.dart`（+2 测）、`app/test/track_loading_test.dart`（新增 4 测）。文档：`docs/design/review-v1.2.md` §3 / §4、`docs/design/SCREEN_SPEC.md` §9 / §10 / §11、`.kiro/specs/v1.2-design-closure/{requirements,design,tasks}.md`、`docs/handoff/DECISIONS.md`（D-06）。`packages/` 零改动、`Key` 零改名、无新增依赖。
+- 验证：`flutter analyze` 0 issue；`flutter test` **158 passed**（155 → 158）；`grep -rn "circular(10)" app/lib` 0 命中；对比度复算 `5.20 / 5.65`。

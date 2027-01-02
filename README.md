@@ -16,7 +16,7 @@
 | M3 | `CalcPipeline` L2–L6 物化 + 水位增量 + `SuggestionService` 建议版本对比 | ✅ 完成 |
 | M4 | Windows 五页桌面界面（决策台/复盘看板/数据管理/建议版本/参数）、追踪标的、在线搜索添加标的 | ✅ 完成 |
 | v1.2 | 视觉体系全量重设计「安静桌面」：`app/lib/src/theme/` 令牌与 `appTheme()` 单一主题、语义色重排、6 页页头统一、组合页首屏重排（≤370px）、空态/徽标/加载三态组件收口、`top_toast` 顶部 56 | ✅ 完成（18/18） |
-| v1.2 设计闭环 | V0 竞品研究（8 家）+ 方向卡 §7 回填 + **V3 降级静态稿**（`docs/design/prototypes/` 4 屏，Ardot 连接器不可用期间替代）+ `SCREEN_SPEC.md` + V4 评审（`UI-01…UI-07`）+ `v1.2-design-closure` spec（`docs/design/`、`docs/handoff/`） | ✅ 文档 4/7 已交付；**Wave 4 热修（UI-01 对比度 / UI-02 圆角 / UI-04 减少动效）待做** |
+| v1.2 设计闭环 | V0 竞品研究（8 家）+ 方向卡 §7 回填 + **V3 降级静态稿**（`docs/design/prototypes/` 4 屏，Ardot 连接器不可用期间替代）+ `SCREEN_SPEC.md` + V4 评审（`UI-01…UI-07`）+ `v1.2-design-closure` spec（`docs/design/`、`docs/handoff/`） | ✅ 完成（7/7）：V0→V4 文档 + Wave 4 热修（UI-01 5.20/5.65 · UI-02 圆角归 token · UI-04 减少动效），复验 1 通过；UI-06 暗色转 v1.3 |
 | 口径收尾 | 缺失数据按 BLANK 语义计算、低估比例按 Excel 公式自动合成 | ✅ 完成 |
 | 安全与发布 | 本地库 SQLCipher 加密（DPAPI 密钥）、加密备份/恢复、参数变更自动重算、日志/错误脱敏、对应指数/参考比例维护、首次向导与 Windows 安装包 | ✅ 完成（v0.1 全部收尾，2026-12-23） |
 | v0.2 | 复盘看板完善（PBIX 第 2–14 页等价）、回测引擎与界面、K 线形态、估值自动抓取 | ✅ 完成（2026-12-25，29/29） |

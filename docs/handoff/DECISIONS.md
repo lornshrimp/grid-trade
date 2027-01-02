@@ -3,7 +3,8 @@
 > 用途：`kiro-handoff-orchestration` 的「决策台账」——把本轮需要用户拍板的事项先给**专业建议**，**建议即默认**（用户未提不同意见即生效）。
 > 口径：与 `docs/decision-log.md` 的 `DEC-xxx` 一一对应（这里用 `D-xx` 编号，字段：问题 / 选项 / 建议 / 业务后果 / 状态 / 用户反馈 / 最终结论 / 落地位置）。
 > 状态取值：`默认采用`（未收到反对，按建议执行）/ `用户改选` / `待确认`。
-> 本轮范围：`v1.2-design-closure`（V0 竞品研究 + 方向卡回填 + V3 降级静态稿 + SCREEN_SPEC + V4 评审 + 落地文档与 spec），**不含代码改动**。
+> 本轮范围：`v1.2-design-closure`（V0 竞品研究 + 方向卡回填 + V3 降级静态稿 + SCREEN_SPEC + V4 评审 + 落地文档与 spec）。
+> **后续**：2027-01-02 用户指令「先做 Wave 4.1–4.3 热修，做完再重跑 V4」→ D-06 状态转「用户拍板·已执行」，V4 复验 1 通过。
 
 ## 台账总表
 
@@ -14,6 +15,7 @@
 | D-03 | DEC-045 | 承接 V0→V4 闭环与热修：新建 spec 还是重开 `v1.2-visual-system` | 新建 `.kiro/specs/v1.2-design-closure/`（7 项任务）；`v1.2-visual-system` 31 AC / 18 任务不动 | 默认采用 | 未见反对 |
 | D-04 | DEC-046 | V4 评审出的 3 条 P1 是否本轮顺手改代码 | 本轮只交文档与 spec；UI-01/02/04 登记为 Wave 4 待做并给改法与验证；UI-06（暗色）转 v1.3 | 默认采用 | 未见反对 |
 | D-05 | —（本轮内，无独立 DEC） | 方向卡定位三问里「取代」一问的诚实风险怎么写 | 写「通过（有前置）」，并明写竞品的实时盘口与交易闭环我们没有、且 `product.md` 主动放弃；不粉饰 | 默认采用 | 未见反对 |
+| D-06 | DEC-046 | 是否现在执行 Wave 4 热修（UI-01/02/04）并重跑 V4 | 是：改 `app/lib` + 测试 + 复验表转绿 | **用户拍板·已执行**（2027-01-02） | 用户原话「先做 Wave 4.1–4.3 热修，做完再重跑 V4」 |
 
 ---
 
@@ -88,10 +90,24 @@
 
 ---
 
-## 下一轮需要用户拍板的（占位，未定）
+## D-06 是否现在执行 Wave 4 热修并重跑 V4（用户拍板）
+
+- **问题**：V4 初查「不通过」（P1×4）；是否现在做 `v1.2-design-closure` Wave 4.1–4.3（UI-01 对比度 / UI-02 圆角 / UI-04 减少动效）并重跑评审。
+- **选项**：
+  - A（建议）：现在做；改色 + 圆角 + `disableAnimations` 三处，补测后回填 `review-v1.2.md` §4 复验 1。
+  - B：先不做，等 v1.3 一并处理——P1 会挂在「不通过」状态上，阻断「设计闭环」收口。
+- **建议与理由**：A。三条都在 v1.2 范围内、改动面小（1 个 token 类 + 7 个文件半径/间距 + 1 个加载组件 + 2 个测试），做完 V4 即可「通过（剩 P2 与暗色范围外）」。
+- **业务后果**：`trade_colors.dart` 新增 `upOnSoft/downOnSoft`（`#A34A18` / `#276B44`）；8 处圆角从 10 改为 8/999；`track_loading.dart` 在系统「减少动画」下变静态。**不改变任何 `Key`、口径、计算与数据库**。
+- **状态**：**用户拍板·已执行**（2027-01-02）。
+- **用户反馈**：「先做 Wave 4.1–4.3 热修，做完再重跑 V4」。
+- **最终结论**：已实施并复验通过（`review-v1.2.md` §4 复验 1「通过」，P0=0 / P1=0；`flutter analyze` 0、`flutter test` 158 全绿）；`v1.2-design-closure` 15/15 任务全部勾选（`check_spec.py` 校验通过）。
+- **落地位置**：`app/lib/src/trade_colors.dart`、`app/lib/src/pages/brief_page.dart`、`app/lib/src/ui_error.dart`、`dashboard_page.dart`、`portfolio_page.dart`、`review_page.dart`、`widgets/freshness_bar.dart`、`widgets/index_link_batch_dialog.dart`、`widgets/loading/track_loading.dart`；测试 `app/test/trade_colors_test.dart`（+2）、`app/test/track_loading_test.dart`（新增 4 测）；`docs/design/review-v1.2.md` §3 / §4；`docs/design/SCREEN_SPEC.md` §9 / §10 / §11；`docs/decision-log.md` DEC-047；`.kiro/specs/v1.2-design-closure/tasks.md` Wave 4。
+
+---
+
+## 仍待用户拍板（未关闭）
 
 | 编号 | 待定事项 | 建议 | 何时需要 |
 | --- | --- | --- | --- |
-| D-06 | 是否现在执行 Wave 4 热修（UI-01/02/04，改 `app/lib` + 测试 + 复验表转绿） | 是，4 项任务约一波完成 | 用户下一句「继续/做热修」时 |
-| D-07 | 是否本轮就把 `v1.2-design-closure` 的 Wave 4 勾掉、把 `UI-06` 暗色排入 v1.3 spec | 先 Wave 4，暗色另立 `v1.3` | Wave 4 完成后 |
-| D-08 | Ardot 连接器恢复后：补画正式稿的 6 屏范围（组合已做降级版，其余 5 页要不要同步） | 恢复后 6 页全补，并重跑 V4 | 连接器可用时 |
+| D-07 | `v1.2-design-closure` 已 15/15；`UI-06` 暗色主题与 `UI-03/07` 是否并入 v1.3 spec（或直接并进 v1.2 尾声） | 另立 `v1.3`（暗色接线 + 暗色逐页对比度 + 窄屏走查 + 两个 P2 一并），不重开已完成的 v1.2 spec | 用户下一句「下一步做什么」时 |
+| D-08 | Ardot 连接器恢复后：补画正式稿的 6 屏范围（组合已做降级版，其余 5 页要不要同步） | 恢复后 6 页全补，并重跑 V4（保留本次「降级稿版复验 1」记录） | 连接器可用时 |
