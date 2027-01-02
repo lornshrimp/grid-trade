@@ -50,6 +50,23 @@ export 'src/portfolio/cash.dart'
         kCashAmountMax;
 export 'src/portfolio/freshness.dart';
 export 'src/portfolio/pnl_audit.dart';
+export 'src/portfolio/taxonomy.dart'
+    show
+        TaxonomyTag,
+        TaxonomySettings,
+        TargetDeviationLevel,
+        TargetDeviationLevelX,
+        TagAllocation,
+        TaxonomyService,
+        buildTagAllocations,
+        classifyTargetDeviation,
+        worstTargetLevel,
+        suggestTaxonomyFromIndexes,
+        taxonomySlugify,
+        kTaxonomyVersion,
+        kTaxonomyDefaultTolerancePp,
+        kUnclassifiedTagId,
+        kUnclassifiedTagName;
 export 'src/portfolio/portfolio_queries.dart';
 export 'src/review/review_queries.dart';
 export 'src/valuation/valuation_sync_service.dart';

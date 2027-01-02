@@ -127,3 +127,18 @@
 - **用户反馈**：「可以，按 D-07 把 v1.3 立成新的 spec 三件套」。
 - **最终结论**：A，已建 `.kiro/specs/v1.3-dark-and-polish/` 三件套；`check_spec.py --spec v1.3-dark-and-polish` 校验通过（23 条验收标准 / 12 个任务：已完成 0 / 未完成 12）。**本轮只立 spec，未改 `app/lib` 代码**（Wave 1–4 待用户下一句）。
 - **落地位置**：`.kiro/specs/v1.3-dark-and-polish/{requirements,design,tasks}.md`；`docs/decision-log.md` DEC-048；`README.md` 里程碑表；`AGENTS.md` / `CHANGELOG.md` / `.kiro/steering/structure.md`。
+
+---
+
+## D-09 v0.9.2 Wave 1 是否允许碰 app 一行 + 目标偏离建议是否追加到末尾（定时开发·按建议执行）
+
+- **问题**：① `PortfolioTarget` 新增 `taxonomy` 成员后，`app/lib/src/pages/portfolio_page.dart` 的 `_handleTarget` 是无 default 的穷举 switch，不加一行则 app 编译不过；但 Wave 1 任务清单只列 data 文件。② 目标偏离建议是否走既有 `_suggestions` 的「按等级排序 + 最多 3 条」。
+- **选项**：
+  - ① A（建议）：Wave 1 同批加 `case PortfolioTarget.taxonomy: break;`（1 行，行为等价 `none`；Wave 2.5 改为打开弹窗）；B：Wave 1 不加枚举成员，把 `target` 断言延后到 Wave 2。
+  - ② A（建议）：追加到建议末尾、不截断（无目标时不出现）；B：并入既有 rank 排序与 3 条上限。
+- **团队建议与理由**：① A —— 否则 Wave 1 结束 `flutter analyze` / `flutter test` 即红，「三侧全绿」前提被破坏。② A —— 验收标准要求「查看目标偏离（X 类超配 / Y 类低配）」这句建议在预警 / 留意时必须可见；并入 3 条上限可能被其它建议挤掉。
+- **业务后果**：配置目标后可出现 4 条建议（原有 3 条不变、新项在末尾）；`portfolio_page.dart` 仅 1 行占位。**不改任何 Key、口径与数据库**。
+- **状态**：**已采纳（定时自动会话·按建议执行，待用户复核）**（2027-01-02）。
+- **用户反馈**：无（无人值守，按「建议即默认」执行）。
+- **最终结论**：按 A/A 实施；`D-08` 仍未关闭（Ardot 正式稿）。
+- **落地位置**：`packages/data/lib/src/portfolio/portfolio_queries.dart`、`app/lib/src/pages/portfolio_page.dart`、`packages/data/test/portfolio_queries_test.dart`；交接报告 `docs/handoff/2027-01-02-classification-targets-w1.md`。

@@ -1,30 +1,30 @@
 # v0.9.2 分类与目标（classification-targets）— 任务（tasks）
 
-> 状态：**待实施（0/12）**，2027-01-02。
+> 状态：**进行中（5/12，Wave 1 任务 1.1–1.5 已完成；剩 Wave 2 界面与 Wave 3 回归/文档）**，2027-01-02。
 > 前置：`v0.9-portfolio-cockpit` / `v0.9.1-health-deepening` / `v1.0-ux-craft` 已交付；不依赖 `v1.1-valuation-autolink` 的实施顺序（本 spec 不改表结构）。
 > 执行约定：中文路径下 Flutter / 构建命令按 `.kiro/steering/tech.md` 走 `subst X:` 或 `tools/build_windows.ps1`；`app/lib` 内用 `import 'package:material_ui/material_ui.dart';`，禁止 `SnackBar(`（统一 `showTopToast`）；`Wrap` 内输入框/下拉必须有界宽；不新增第三方依赖；不改计算口径与 Drift schema。
 > 进度核对：`pwsh -NoProfile -File <kiro-project-manager>/scripts/check-spec.ps1 -SpecDir .kiro/specs/v0.9.2-classification-targets`
 
 ## Wave 1：分类模型、服务与组合查询集成（需求 1、2、3 数据侧）
 
-- [ ] 1.1 新增 `packages/data/lib/src/portfolio/taxonomy.dart`：`TaxonomyTag`、`TaxonomySettings`、`TargetDeviationLevel`、`TagAllocation` 模型与 JSON 编解码、`normalized()`、`validate()`、`sanitized()`、`slugify`（复用 `fnv1a64Hex`）
+- [x] 1.1 新增 `packages/data/lib/src/portfolio/taxonomy.dart`：`TaxonomyTag`、`TaxonomySettings`、`TargetDeviationLevel`、`TagAllocation` 模型与 JSON 编解码、`normalized()`、`validate()`、`sanitized()`、`slugify`（复用 `fnv1a64Hex`）
   _Requirements: 1.1, 1.2, 2.1, 2.2_
   - 存 `app_meta['portfolio.taxonomy']` 版本 1；损坏 / 缺失读取回落默认且不覆盖原值；`suggestTaxonomyFromIndexes` 纯函数生成候选不写库。
   - 单测 `packages/data/test/taxonomy_test.dart` 覆盖 JSON 往返、缺省/坏值、全部校验错误与边界（合计 100.01 报错 / 99.99 通过、容差 0.5 与 50）、悬空归属清理、从已绑定指数生成候选。
 
-- [ ] 1.2 实现 `TaxonomyService`：`load` / `save`（单事务、校验失败抛中文 `ArgumentError` 不落库）/ `assignMany` / `removeOrphanAssignments` / `suggestFromIndex`，并由 `packages/data/lib/data.dart` 导出
+- [x] 1.2 实现 `TaxonomyService`：`load` / `save`（单事务、校验失败抛中文 `ArgumentError` 不落库）/ `assignMany` / `removeOrphanAssignments` / `suggestFromIndex`，并由 `packages/data/lib/data.dart` 导出
   _Requirements: 1.2, 1.3, 1.4_
   - 单测覆盖：保存往返、非法输入不写库、单标签/批量设置与清除、删除标签清归属、保留非持仓归属与孤儿清理、同名合并不覆盖已有归属。
 
-- [ ] 1.3 实现纯函数 `buildTagAllocations`、`classifyTargetDeviation`、`worstTargetLevel`：按标签+未分类聚合市值与权重、目标偏离三档（`1×/2×` 容差，目标>0 实际 0 判预警）、最差等级聚合
+- [x] 1.3 实现纯函数 `buildTagAllocations`、`classifyTargetDeviation`、`worstTargetLevel`：按标签+未分类聚合市值与权重、目标偏离三档（`1×/2×` 容差，目标>0 实际 0 判预警）、最差等级聚合
   _Requirements: 2.3, 2.4, 2.5_
   - 单测覆盖空持仓、全未分类、有目标/无目标、边界等号、总和守恒 ±0.01、浮点容差；文案只输出超配/低配/无持仓，不含买卖指令。
 
-- [ ] 1.4 `PortfolioQueries` 集成：`HoldingRow` 加可选 `tagId`/`tagName`；`PortfolioAllocation` 加 `tags` / `hasTaxonomy` / `targetTotalPct`；`PortfolioTarget` 加 `taxonomy`；`_PortfolioBase` 加载 taxonomy 并填归属；`snapshot()` 保持轻量不加载
+- [x] 1.4 `PortfolioQueries` 集成：`HoldingRow` 加可选 `tagId`/`tagName`；`PortfolioAllocation` 加 `tags` / `hasTaxonomy` / `targetTotalPct`；`PortfolioTarget` 加 `taxonomy`；`_PortfolioBase` 加载 taxonomy 并填归属；`snapshot()` 保持轻量不加载
   _Requirements: 2.4, 3.1, 5.1_
   - `portfolio_queries_test.dart`：无 taxonomy 时 `hasTaxonomy=false`、`tags` 空、其余字段与现状一致；配置后按市值降序与权重、未分类项正确；空持仓/全未分类行为正确。
 
-- [ ] 1.5 健康度集成：`_health` 在 `hasTargets && holdings.isNotEmpty` 时追加 `targets` 检查项（level=最差、detail 每标签一行、source、`PortfolioTarget.taxonomy`）与超配/低配建议；无目标或空仓不加入 checks
+- [x] 1.5 健康度集成：`_health` 在 `hasTargets && holdings.isNotEmpty` 时追加 `targets` 检查项（level=最差、detail 每标签一行、source、`PortfolioTarget.taxonomy`）与超配/低配建议；无目标或空仓不加入 checks
   _Requirements: 2.3, 2.5, 3.4, 3.5_
   - 单测覆盖：无目标时健康 checks 数量/计数与现状一致；有目标时 level 取最差、建议文案与 target 正确；`PortfolioChanges`/快照条不受影响。
 

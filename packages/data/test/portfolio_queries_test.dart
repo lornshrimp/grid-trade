@@ -480,6 +480,162 @@ void main() {
       expect(c2.ruleText, contains('0.50'));
     });
   });
+
+  group('分类与目标（v0.9.2，任务 1.4 / 1.5）', () {
+    Future<void> writeTaxonomy(AppDatabase db, String raw) => db.customStatement(
+          "INSERT INTO app_meta (key, value) VALUES ('portfolio.taxonomy', ?) "
+          'ON CONFLICT(key) DO UPDATE SET value = excluded.value',
+          [raw],
+        );
+
+    // 种子 3 只：510001 乙基金（市值 3.1 万，已绑沪深300）、600001 甲股（2.1 万）、601001 丙股（1.5 万），合计 6.7 万。
+    // 给 510001 → 宽基（目标 40%、实测 46.27% → +6.27 → 留意）、600001 → 医药（目标 20%、实测 31.34% → +11.34 → 预警）、
+    // 601001 不归类（未分类 22.39%）。
+    const settingsJson = '{"version":1,"tolerancePp":5.0,"tags":['
+        '{"id":"tag-wide","name":"宽基","targetPct":40.0},'
+        '{"id":"tag-med","name":"医药","targetPct":20.0},'
+        '{"id":"tag-cons","name":"消费"}'
+        '],"assignments":{"510001":"tag-wide","600001":"tag-med"}}';
+
+    test('无 taxonomy：hasTaxonomy=false、tags 空、健康度仍 9 项且字段与现状一致', () async {
+      final alloc = await q.allocation();
+      expect(alloc.hasTaxonomy, isFalse);
+      expect(alloc.tags, isEmpty);
+      expect(alloc.targetTotalPct, 0);
+      final h = await q.health();
+      expect(h.checks.length, 9);
+      expect(h.checks.any((c) => c.key == 'targets'), isFalse);
+      final rows = await q.holdings();
+      expect(rows.every((r) => r.tagId == null && r.tagName == null), isTrue);
+    });
+
+    test('配置标签后：HoldingRow 带 tagId/tagName，alloc.tags 按市值降序且含未分类项', () async {
+      await writeTaxonomy(db, settingsJson);
+      final rows = await q.holdings();
+      final byCode = {for (final r in rows) r.code: r};
+      expect(byCode['510001']!.tagId, 'tag-wide');
+      expect(byCode['510001']!.tagName, '宽基');
+      expect(byCode['600001']!.tagId, 'tag-med');
+      expect(byCode['601001']!.tagId, isNull);
+      expect(byCode['601001']!.tagName, isNull);
+
+      final alloc = await q.allocation();
+      expect(alloc.hasTaxonomy, isTrue);
+      expect(alloc.targetTotalPct, 60.0);
+      // 市值降序：宽基 3.1 万 > 医药 2.1 万 > 未分类 1.5 万 > 消费 0。
+      expect(alloc.tags.map((t) => t.tagId).toList(), ['tag-wide', 'tag-med', kUnclassifiedTagId, 'tag-cons']);
+      final wide = alloc.tags.first;
+      expect(wide.marketValue, closeTo(31000, 1e-9));
+      expect(wide.weight, closeTo(31000 / 67000, 1e-9));
+      expect(wide.level, TargetDeviationLevel.watch); // +6.27pp > 5、≤ 10
+      final med = alloc.tags.firstWhere((t) => t.tagId == 'tag-med');
+      expect(med.level, TargetDeviationLevel.alert); // +11.34pp > 10
+      final un = alloc.tags.firstWhere((t) => t.tagId == kUnclassifiedTagId);
+      expect(un.count, 1);
+      expect(un.marketValue, closeTo(15000, 1e-9));
+      expect(un.level, TargetDeviationLevel.missing);
+      final cons = alloc.tags.firstWhere((t) => t.tagId == 'tag-cons');
+      expect(cons.count, 0);
+      expect(cons.marketValue, 0);
+      // 守恒：各标签 + 未分类之和 ≈ 总市值。
+      final sum = alloc.tags.fold<double>(0, (s, t) => s + t.marketValue);
+      expect((sum - alloc.total).abs(), lessThanOrEqualTo(0.01));
+      // 既有维度不受影响。
+      expect(alloc.types.map((t) => t.label), ['股票', '基金']);
+      expect(alloc.indexes.single.indexName, '沪深300');
+    });
+
+    test('健康度追加 targets 项：level=最差（预警）、detail 每标签一行、target=taxonomy、建议在末尾', () async {
+      await writeTaxonomy(db, settingsJson);
+      final h = await q.health();
+      expect(h.checks.length, 10);
+      final targets = h.checks.firstWhere((c) => c.key == 'targets');
+      expect(targets.title, '目标偏离');
+      expect(targets.level, PortfolioLevel.alert);
+      expect(targets.target, PortfolioTarget.taxonomy);
+      expect(targets.valueText, contains('医药'));
+      expect(targets.valueText, contains('超配'));
+      expect(targets.detail, isNotNull);
+      final lines = targets.detail!.split('\n');
+      expect(lines.length, 2); // 只有设了目标的 2 个标签
+      expect(lines.any((l) => l.startsWith('宽基 · 实际 46.3% / 目标 40.0%')), isTrue);
+      expect(lines.any((l) => l.startsWith('医药 · 实际 31.3% / 目标 20.0%')), isTrue);
+      expect(targets.ruleText, contains('容差'));
+      // 新检查项排在第 10 位（actionSignal 之后），既有 9 项顺序不动。
+      expect(h.checks.map((c) => c.key).toList().indexOf('actionSignal'), 8);
+      expect(h.checks.map((c) => c.key).toList().indexOf('targets'), 9);
+      // 建议：既有建议不变，追加一条目标偏离建议在末尾。
+      expect(h.suggestions.last.target, PortfolioTarget.taxonomy);
+      expect(h.suggestions.last.text, contains('医药 超配'));
+      expect(h.suggestions.last.text, contains('宽基 超配'));
+      expect(h.suggestions.last.text, isNot(contains('买入')));
+      expect(h.suggestions.last.text, isNot(contains('卖出')));
+    });
+
+    test('有目标但全部达标 → targets=良好，不出现目标偏离建议', () async {
+      // 三只全归宽基：实际 100%，目标 100% → 偏离 0 ≤ 容差 5 → 良好。
+      await writeTaxonomy(
+        db,
+        '{"version":1,"tags":[{"id":"tag-wide","name":"宽基","targetPct":100.0}],'
+        '"assignments":{"510001":"tag-wide","600001":"tag-wide","601001":"tag-wide"}}',
+      );
+      final h = await q.health();
+      final targets = h.checks.firstWhere((c) => c.key == 'targets');
+      expect(targets.level, PortfolioLevel.good);
+      expect(h.suggestions.any((s) => s.target == PortfolioTarget.taxonomy), isFalse);
+    });
+
+    test('有标签但无目标：不追加 targets 项（健康度仍 9 项），alloc.tags 仍可用', () async {
+      await writeTaxonomy(
+        db,
+        '{"version":1,"tags":[{"id":"tag-wide","name":"宽基"}],"assignments":{"510001":"tag-wide"}}',
+      );
+      final alloc = await q.allocation();
+      expect(alloc.hasTaxonomy, isTrue);
+      expect(alloc.tags, isNotEmpty);
+      final h = await q.health();
+      expect(h.checks.length, 9);
+      expect(h.checks.any((c) => c.key == 'targets'), isFalse);
+    });
+
+    test('坏 JSON：回落空设置，组合页正常返回，原值不被覆盖', () async {
+      await writeTaxonomy(db, '{bad json');
+      final alloc = await q.allocation();
+      expect(alloc.hasTaxonomy, isFalse);
+      expect(alloc.tags, isEmpty);
+      final h = await q.health();
+      expect(h.checks.length, 9);
+      final rows = await q.holdings();
+      expect(rows.every((r) => r.tagId == null), isTrue);
+      final raw = await db
+          .customSelect("SELECT value FROM app_meta WHERE key = 'portfolio.taxonomy'")
+          .get();
+      expect(raw.first.data['value'], '{bad json');
+    });
+
+    test('空持仓：有目标也不加 targets 项', () async {
+      final db2 = AppDatabase.memory();
+      addTearDown(db2.close);
+      await db2.customStatement(
+        "INSERT INTO app_meta (key, value) VALUES ('portfolio.taxonomy', ?)",
+        [
+          '{"version":1,"tags":[{"id":"tag-a","name":"宽基","targetPct":50.0}],"assignments":{}}',
+        ],
+      );
+      final h2 = await PortfolioQueries(db2).health();
+      expect(h2.checks.any((c) => c.key == 'targets'), isFalse);
+    });
+
+    test('snapshot() 保持轻量：不因 taxonomy 改变既有快照字段', () async {
+      final before = await q.snapshot();
+      await writeTaxonomy(db, settingsJson);
+      final after = await q.snapshot();
+      expect(after.marketValue, before.marketValue);
+      expect(after.holdingsCount, before.holdingsCount);
+      expect(after.top1Weight, before.top1Weight);
+      expect(after.todayPnl, before.todayPnl);
+    });
+  });
 }
 
 /// 估值分位用例：510001 沪深300ETF（市值 2 万）/ 510002 中证500ETF（市值 6 万，index_name=中证500，

@@ -301,6 +301,8 @@ class _PortfolioPageState extends State<PortfolioPage> {
         _go(NavPage.data);
       case PortfolioTarget.decisionPage:
         _openDecisionDetail();
+      case PortfolioTarget.taxonomy:
+        break; // Wave 1 占位：Wave 2.5 打开赛道与目标弹窗
     }
   }
 

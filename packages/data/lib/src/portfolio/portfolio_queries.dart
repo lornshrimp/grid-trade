@@ -27,6 +27,7 @@ import '../ledger/trade_ledger.dart'
 import 'freshness.dart';
 import 'pnl_audit.dart';
 import 'cash.dart';
+import 'taxonomy.dart';
 
 export 'freshness.dart';
 export 'pnl_audit.dart';
@@ -72,6 +73,7 @@ enum PortfolioTarget {
   holdingsWatch,
   dataPage,
   decisionPage,
+  taxonomy,
 }
 
 /// 健康度阈值（默认值见字段；可由 `app_meta['portfolio.health_rules']` 的 JSON 覆盖）。
@@ -303,6 +305,8 @@ class HoldingRow {
     required this.lastTradeDate,
     required this.accountCount,
     required this.unpriced,
+    this.tagId,
+    this.tagName,
   });
 
   final String code;
@@ -334,6 +338,12 @@ class HoldingRow {
 
   /// 该代码全部账户都没有行情（市值不可算）。
   final bool unpriced;
+
+  /// 赛道标签 id（v0.9.2）：仅当 `assignments[code]` 命中有效标签时非 null。
+  final String? tagId;
+
+  /// 赛道标签名；显示用 `tagName ?? '未分类'`。
+  final String? tagName;
 
   /// 成本价 = 投入成本 ÷ 数量。
   double? get avgCost => qty.abs() < 1e-9 ? null : investCost / qty;
@@ -516,6 +526,9 @@ class PortfolioAllocation {
     required this.indexes,
     required this.unclassifiedCount,
     required this.unclassifiedValue,
+    this.tags = const [],
+    this.hasTaxonomy = false,
+    this.targetTotalPct = 0,
   });
 
   final double total;
@@ -532,6 +545,15 @@ class PortfolioAllocation {
   final List<IndexSlice> indexes;
   final int unclassifiedCount;
   final double unclassifiedValue;
+
+  /// 按赛道聚合（v0.9.2）：有标签时按市值降序（有归属标签 + 未分类）；无标签时为空。
+  final List<TagAllocation> tags;
+
+  /// 是否配置了至少一个赛道标签（= `tags.isNotEmpty`）。
+  final bool hasTaxonomy;
+
+  /// 非空目标合计（百分点）。
+  final double targetTotalPct;
 }
 
 class PortfolioPoint {
@@ -855,7 +877,7 @@ class PortfolioQueries {
   Future<PortfolioSnapshot> snapshot({String? asOf}) async {
     final date = asOf ?? await latestPositionDate();
     if (date == null) return _emptySnapshot();
-    return (await _loadBase(date, light: true)).snapshot;
+    return (await _loadBase(date, light: true, withTaxonomy: false)).snapshot;
   }
 
   /// 明细（按代码聚合，市值降序）。
@@ -1156,7 +1178,7 @@ class PortfolioQueries {
 
   // ────────── 基础聚合 ──────────
 
-  Future<_PortfolioBase> _loadBase(String asOf, {bool light = false}) async {
+  Future<_PortfolioBase> _loadBase(String asOf, {bool light = false, bool withTaxonomy = true}) async {
     final prev = await _prevDate(asOf);
 
     final posRows = await db.customSelect(
@@ -1186,6 +1208,17 @@ class PortfolioQueries {
     // 「忽略的证券代码」（导入设置里那一份）同时是不取行情的清单：这类标的缺行情不算异常，
     // 不计入缺行情只数（手动添加过的代码仍会取行情，按正常口径计）。
     final excludedCodes = await TrackingService(db).notQuotedCodes();
+
+    // 分类与目标（v0.9.2）：读取失败 / 坏 JSON → 空设置（不覆盖原值、不抛错）。
+    // snapshot() 不加载（保持轻量），其余入口（load / holdings / allocation / health / holdingDetail）加载。
+    TaxonomySettings taxonomy = const TaxonomySettings();
+    if (withTaxonomy) {
+      try {
+        taxonomy = await TaxonomyService(db).load();
+      } catch (_) {
+        taxonomy = const TaxonomySettings();
+      }
+    }
 
     final holdings = <HoldingRow>[];
     var total = 0.0;
@@ -1228,6 +1261,8 @@ class PortfolioQueries {
         lastTradeDate: lastTrades[code],
         accountCount: (r.data['accounts'] as num?)?.toInt() ?? 1,
         unpriced: unpriced,
+        tagId: taxonomy.tagIdFor(code),
+        tagName: taxonomy.tagNameFor(code),
       ));
     }
 
@@ -1249,6 +1284,8 @@ class PortfolioQueries {
           lastTradeDate: h.lastTradeDate,
           accountCount: h.accountCount,
           unpriced: h.unpriced,
+          tagId: h.tagId,
+          tagName: h.tagName,
         ));
       }
       priced.sort((a, b) => b.marketValue.compareTo(a.marketValue));
@@ -1353,7 +1390,7 @@ class PortfolioQueries {
       cashAsOf: cashBalance == null ? null : cash.asOf,
     );
 
-    final allocation = _buildAllocation(priced, total);
+    final allocation = _buildAllocation(priced, total, taxonomy);
 
     return _PortfolioBase(
       asOf: asOf,
@@ -1366,6 +1403,7 @@ class PortfolioQueries {
       dayFlow: dayFlow,
       prevMarketValue: prevMv,
       valuations: valuations,
+      taxonomy: taxonomy,
     );
   }
 
@@ -1441,7 +1479,7 @@ class PortfolioQueries {
     return out;
   }
 
-  PortfolioAllocation _buildAllocation(List<HoldingRow> holdings, double total) {
+  PortfolioAllocation _buildAllocation(List<HoldingRow> holdings, double total, TaxonomySettings taxonomy) {
     // 按类型
     final typeMap = <String, _TypeAcc>{};
     for (final h in holdings) {
@@ -1541,6 +1579,7 @@ class PortfolioQueries {
         ),
     ]..sort((a, b) => b.marketValue.compareTo(a.marketValue));
 
+    final hasTaxonomy = taxonomy.tags.isNotEmpty;
     return PortfolioAllocation(
       total: total,
       types: types,
@@ -1554,6 +1593,9 @@ class PortfolioQueries {
       indexes: indexes,
       unclassifiedCount: unclassifiedCount,
       unclassifiedValue: unclassifiedValue,
+      tags: hasTaxonomy ? buildTagAllocations(holdings, totalMarketValue: total, settings: taxonomy) : const [],
+      hasTaxonomy: hasTaxonomy,
+      targetTotalPct: taxonomy.targetTotalPct,
     );
   }
 
@@ -2101,11 +2143,68 @@ class PortfolioQueries {
       target: PortfolioTarget.decisionPage,
     ));
 
-    return PortfolioHealth(
-      checks: checks,
-      suggestions: _suggestions(checks, s, dd, holdings.length, deepCount, lossCount, linked, weightedV, valued),
-    );
+    // 10. 目标偏离（仅当至少配置了一个目标占比且组合有持仓时出现，v0.9.2）
+    final tagAllocations = base.allocation.tags;
+    final targetTags = [for (final t in tagAllocations) if (t.targetPct != null) t];
+    if (base.taxonomy.hasTargets && holdings.isNotEmpty && targetTags.isNotEmpty) {
+      final worstLevel = worstTargetLevel(targetTags);
+      // 最差等级里 |偏离| 最大的那条（同级按名称）；用于 valueText / 建议文案。
+      TagAllocation worstTag = targetTags.first;
+      for (final t in targetTags) {
+        if (t.level.severity > worstTag.level.severity ||
+            (t.level.severity == worstTag.level.severity &&
+                (t.deviationPp?.abs() ?? 0) > (worstTag.deviationPp?.abs() ?? 0))) {
+          worstTag = t;
+        }
+      }
+      final detailLines = [
+        for (final t in targetTags)
+          '${t.name} · 实际 ${t.actualPct.toStringAsFixed(1)}% / 目标 ${t.targetPct!.toStringAsFixed(1)}% / '
+              '${t.deviationText} / ${t.level.label}',
+      ];
+      checks.add(PortfolioCheck(
+        key: 'targets',
+        title: '目标偏离',
+        level: _portfolioLevelOf(worstLevel),
+        valueText: '最差：${worstTag.name} ${worstTag.deviationText}',
+        ruleText: '偏离 ≤±容差 良好 · ≤±2×容差 留意 · >±2×容差 预警（每标签容差见明细）',
+        detail: detailLines.join('\n'),
+        target: PortfolioTarget.taxonomy,
+      ));
+    }
+
+    final suggestions = _suggestions(checks, s, dd, holdings.length, deepCount, lossCount, linked, weightedV, valued);
+    // 目标偏离建议（仅预警 / 留意时产生），追加到末尾，不截断既有顺序。
+    if (base.taxonomy.hasTargets && holdings.isNotEmpty && targetTags.isNotEmpty) {
+      final worstLevel = worstTargetLevel(targetTags);
+      if (worstLevel == TargetDeviationLevel.alert || worstLevel == TargetDeviationLevel.watch) {
+        final over = [
+          for (final t in targetTags)
+            if (t.count > 0 && (t.deviationPp ?? 0) > 0) '${t.name} 超配 +${(t.deviationPp ?? 0).abs().toStringAsFixed(1)} 个百分点',
+        ];
+        final under = [
+          for (final t in targetTags)
+            if (t.count == 0) '${t.name} 当前无持仓'
+            else if ((t.deviationPp ?? 0) < 0) '${t.name} 低配 −${(t.deviationPp ?? 0).abs().toStringAsFixed(1)} 个百分点',
+        ];
+        final parts = [...over, ...under];
+        suggestions.add(PortfolioSuggestion(
+          text: '查看目标偏离（${parts.join(' / ')}）',
+          target: PortfolioTarget.taxonomy,
+        ));
+      }
+    }
+
+    return PortfolioHealth(checks: checks, suggestions: suggestions);
   }
+
+  /// 偏离等级 → 健康度等级（同名映射）。
+  static PortfolioLevel _portfolioLevelOf(TargetDeviationLevel level) => switch (level) {
+        TargetDeviationLevel.alert => PortfolioLevel.alert,
+        TargetDeviationLevel.watch => PortfolioLevel.watch,
+        TargetDeviationLevel.good => PortfolioLevel.good,
+        TargetDeviationLevel.missing => PortfolioLevel.missing,
+      };
 
   List<PortfolioSuggestion> _suggestions(
     List<PortfolioCheck> checks,
@@ -2246,6 +2345,7 @@ class _PortfolioBase {
     required this.dayFlow,
     required this.prevMarketValue,
     this.valuations = const {},
+    this.taxonomy = const TaxonomySettings(),
   });
 
   final String asOf;
@@ -2260,6 +2360,9 @@ class _PortfolioBase {
 
   /// 指数名 → 最新低估比例 V（见 [_PortfolioQueries._latestValuations]）。
   final Map<String, double> valuations;
+
+  /// 分类与目标设置（v0.9.2，来自 `app_meta['portfolio.taxonomy']`；缺失 / 损坏回落空设置）。
+  final TaxonomySettings taxonomy;
 }
 
 class _TypeAcc {
