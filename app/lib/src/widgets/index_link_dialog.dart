@@ -47,6 +47,18 @@ class _IndexLinkDialogState extends State<IndexLinkDialog> {
     return _LinkData(links, cands);
   }
 
+  /// 解除手工锁定并恢复自动关联（保留当前绑定与参考比例）。
+  Future<void> _unlock(InstrumentLinkView v) async {
+    if (widget.controller.busy) return;
+    await widget.controller.unlockIndexLinks([v.code]);
+    if (!mounted) return;
+    setState(() {
+      _note = widget.controller.message;
+      _noteIsError = widget.controller.messageIsError;
+      _future = _load();
+    });
+  }
+
   Future<void> _edit(InstrumentLinkView v, List<IndexCandidate> cands) async {
     if (widget.controller.busy) return;
     final res = await showDialog<_LinkEditResult>(
@@ -195,6 +207,7 @@ class _IndexLinkDialogState extends State<IndexLinkDialog> {
                               DataColumn(label: Text('类型')),
                               DataColumn(label: Text('对应指数')),
                               DataColumn(label: Text('参考比例'), numeric: true),
+                              DataColumn(label: Text('来源')),
                               DataColumn(label: Text('操作')),
                             ],
                             rows: [
@@ -205,10 +218,24 @@ class _IndexLinkDialogState extends State<IndexLinkDialog> {
                                   DataCell(Text(v.investType ?? '—')),
                                   DataCell(Text(_indexText(v, candByCode), overflow: TextOverflow.ellipsis)),
                                   DataCell(Text(v.refRatio == null ? '—' : v.refRatio!.toStringAsFixed(4))),
-                                  DataCell(OutlinedButton.icon(
-                                    onPressed: c.busy ? null : () => _edit(v, data.candidates),
-                                    icon: const Icon(Icons.edit_outlined, size: 16),
-                                    label: const Text('设置'),
+                                  DataCell(Text(_sourceText(v))),
+                                  DataCell(Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      OutlinedButton.icon(
+                                        onPressed: c.busy ? null : () => _edit(v, data.candidates),
+                                        icon: const Icon(Icons.edit_outlined, size: 16),
+                                        label: const Text('设置'),
+                                      ),
+                                      if (v.linkLocked) ...[
+                                        const SizedBox(width: 4),
+                                        TextButton(
+                                          key: ValueKey('unlock-link-${v.code}'),
+                                          onPressed: c.busy ? null : () => _unlock(v),
+                                          child: const Text('解除锁定'),
+                                        ),
+                                      ],
+                                    ],
                                   )),
                                 ]),
                             ],
@@ -224,6 +251,12 @@ class _IndexLinkDialogState extends State<IndexLinkDialog> {
         ),
       ),
     );
+  }
+
+  static String _sourceText(InstrumentLinkView v) {
+    final label = autoLinkSourceLabel(v.linkSource);
+    if (label.isEmpty) return v.linkLocked ? '已锁定' : '—';
+    return v.linkLocked ? '$label · 已锁定' : label;
   }
 
   static String _indexText(InstrumentLinkView v, Map<String, IndexCandidate> candByCode) {

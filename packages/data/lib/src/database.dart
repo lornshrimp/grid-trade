@@ -55,7 +55,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.memory() : super(NativeDatabase.memory(setup: _noKeyPragmas));
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -72,6 +72,14 @@ class AppDatabase extends _$AppDatabase {
             await m.createTable(btTrades);
             await m.createTable(btEquity);
             await _createIndexes();
+          }
+          if (from < 4) {
+            // v1.1：指数关联来源/锁定 + 自动估值三项分位（仅加列，不改旧行）。
+            await m.addColumn(dimInstruments, dimInstruments.indexLinkSource);
+            await m.addColumn(dimInstruments, dimInstruments.indexLinkLocked);
+            await m.addColumn(factValuations, factValuations.pePct);
+            await m.addColumn(factValuations, factValuations.pbPct);
+            await m.addColumn(factValuations, factValuations.divPct);
           }
         },
         beforeOpen: (details) async {

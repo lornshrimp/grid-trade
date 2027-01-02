@@ -1,6 +1,7 @@
 // v0.9 组合看板数据层测试：口径、权重、分布、TWR 走势与回撤、健康度阈值。
 import 'dart:math' as math;
 
+import 'package:core_calc/core_calc.dart' show ValuationAlgo;
 import 'package:data/data.dart';
 import 'package:test/test.dart';
 
@@ -334,6 +335,23 @@ void main() {
       expect(back.historyStart, '2022-01-04');
       expect(PortfolioRules.defaults.valuationGood, 0.5);
       expect(PortfolioRules.defaults.valuationWatch, 0.3);
+    });
+
+    test('v1.1 估值口径：auto_v2 取新分位 V_auto；切 legacy 按旧列/旧公式；与管线同一 resolveValuationLowRate', () async {
+      await vdb.customStatement(
+        "INSERT INTO fact_valuations (index_name, date, undervalue_ratio, pe_pb_pct, roe, prosperity, pe_pct, pb_pct, source) "
+        "VALUES ('沪深300', '2026-12-20', 0.2, 0.4, 0.15, 40, 0.2, 0.4, 'manual')",
+      );
+      await _val(vdb, '中证500指数', '2026-12-20', ratio: 0.2);
+      // auto_v2：沪深300 V_auto = 0.5625×0.8 + 0.4375×0.6 = 0.7125；(0.7125×2万 + 0.2×6万)/8万 = 0.328125 → 0.33
+      var c = await valuationCheck();
+      expect(c.valueText, contains('V 0.33'));
+      expect(c.level, PortfolioLevel.watch);
+      await ValuationAlgoSetting.write(vdb, ValuationAlgo.legacy);
+      // legacy：沪深300 取 lowRate 0.2（优先于旧公式）；(0.2×2万 + 0.2×6万)/8万 = 0.20 → 预警
+      c = await valuationCheck();
+      expect(c.valueText, contains('V 0.20'));
+      expect(c.level, PortfolioLevel.alert);
     });
 
     test('待补数据：绑定但无估值记录 / 未绑定任何指数', () async {

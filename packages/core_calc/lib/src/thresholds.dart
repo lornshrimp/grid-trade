@@ -10,9 +10,17 @@ import 'package:core_models/core_models.dart';
 
 import 'indicators.dart';
 
-/// 一条股指估值记录（东财 App「指数估值」页手工录入）。
+/// 一条股指估值记录（手工录入 / Excel 导入 / 蛋卷自动分位）。
 class ValuationRecord {
-  const ValuationRecord({required this.date, this.lowRate, this.prosperity, this.pePbPct});
+  const ValuationRecord({
+    required this.date,
+    this.lowRate,
+    this.prosperity,
+    this.pePbPct,
+    this.pePct,
+    this.pbPct,
+    this.divPct,
+  });
 
   final String date;
 
@@ -22,8 +30,17 @@ class ValuationRecord {
   /// 景气度
   final double? prosperity;
 
-  /// PE/PB 百分位
+  /// PE/PB 百分位（旧手工/导入口径）
   final double? pePbPct;
+
+  /// PE(TTM) 滚动历史分位（0–1，自动估值口径）
+  final double? pePct;
+
+  /// PB 滚动历史分位（0–1，自动估值口径）
+  final double? pbPct;
+
+  /// 股息率滚动历史分位（0–1，自动估值口径，首版恒 null）
+  final double? divPct;
 }
 
 /// 股指估值库：按品种投资索引（TZSY）分组，日期升序。
@@ -143,6 +160,50 @@ double? computeUndervalueRatio({double? pePbPct, double? roe, double? prosperity
     den += 1.0;
   }
   return num / den;
+}
+
+/// 由「PE 分位、PB 分位、股息率分位」合成自动低估比例 `V_auto`（v1.1）。
+///
+/// ```
+/// scorePe  = 有效(pePct)  ? 1 − pePct : null
+/// scorePb  = 有效(pbPct)  ? 1 − pbPct : null
+/// scoreDiv = 有效(divPct) ? divPct   : null
+/// 权重：pbPrimary=false → 0.45 / 0.35 / 0.20
+///       pbPrimary=true  → 0.15 / 0.65 / 0.20
+/// V_auto = Σ(有效项 w_i × score_i) / Σ(有效项 w_i)，夹 [0, 1]
+/// ```
+/// 有效 = 非 null、有限、且在 `[0, 1]` 内。缺失项分子分母同时剔除并自动归一
+/// （`divPct=null` 时：非金融 `0.45/0.80=0.5625`、`0.35/0.80=0.4375`；金融 `0.1875`、`0.8125`）。
+/// 全部无效返回 `null`。注意 `pePct = 0.0` 是合法的最低分位（得分 1.0），不等于缺失。
+double? computeAutoLowRate({
+  double? pePct,
+  double? pbPct,
+  double? divPct,
+  required bool pbPrimary,
+}) {
+  double? valid(double? v) => (v == null || !v.isFinite || v < 0 || v > 1) ? null : v;
+  final pe = valid(pePct);
+  final pb = valid(pbPct);
+  final dv = valid(divPct);
+  final wPe = pbPrimary ? 0.15 : 0.45;
+  final wPb = pbPrimary ? 0.65 : 0.35;
+  const wDiv = 0.20;
+  var num = 0.0;
+  var den = 0.0;
+  if (pe != null) {
+    num += wPe * (1.0 - pe);
+    den += wPe;
+  }
+  if (pb != null) {
+    num += wPb * (1.0 - pb);
+    den += wPb;
+  }
+  if (dv != null) {
+    num += wDiv * dv;
+    den += wDiv;
+  }
+  if (den <= 0) return null;
+  return (num / den).clamp(0.0, 1.0).toDouble();
 }
 
 /// 阈值与估值合成引擎（无状态，按需调用）。

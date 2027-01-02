@@ -1,7 +1,7 @@
 // 数据管理：导入交易流水（唯一必须的导入）→ 同步行情并计算 → 手工录入股指估值；
 // PBIX 历史数据迁移与旧 Excel 估值导入降级为「高级 / 可选」，不作为前置步骤。
 
-import 'package:core_calc/core_calc.dart' show computeUndervalueRatio, TradeClass;
+import 'package:core_calc/core_calc.dart' show computeUndervalueRatio, TradeClass, ValuationAlgo;
 import 'package:data/data.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:material_ui/material_ui.dart';
@@ -36,6 +36,12 @@ class _DataPageData {
     required this.savedMappings,
     required this.autoSettings,
     required this.autoState,
+    required this.valAlgo,
+    required this.valIndexTotal,
+    required this.valCoveredCodes,
+    required this.valProxyCount,
+    required this.valUncoveredCodes,
+    required this.valLastDate,
   });
   final List<CalcState> states;
   final Map<String, int> counts;
@@ -52,6 +58,14 @@ class _DataPageData {
   /// 自动同步（v0.8）：当前设置与上次运行状态。
   final TradeAutoSyncSettings autoSettings;
   final TradeAutoSyncState autoState;
+
+  /// 自动估值摘要（v1.1）：当前算法 / 覆盖 X/Y / 代理数 / 未覆盖代码 / 最近估值日期。
+  final ValuationAlgo valAlgo;
+  final int valIndexTotal;
+  final List<String> valCoveredCodes;
+  final int valProxyCount;
+  final List<String> valUncoveredCodes;
+  final String? valLastDate;
 }
 
 class DataPage extends StatefulWidget {
@@ -215,6 +229,16 @@ class _DataPageState extends State<DataPage> {
     if (mounted) _reload();
   }
 
+  /// 自动关联指数（v1.1）：打开批量弹窗并自动开始在线评估（基金 F10 / 行业映射 / 东财板块 / 相关性）。
+  Future<void> _openIndexLinkAuto() async {
+    if (widget.controller.busy) return;
+    await showDialog<void>(
+      context: context,
+      builder: (_) => IndexLinkBatchDialog(controller: widget.controller, runOnlineOnOpen: true),
+    );
+    if (mounted) _reload();
+  }
+
   Future<_DataPageData> _load() async {
     final q = widget.controller.queries;
     final states = await q.calcStates();
@@ -253,6 +277,48 @@ class _DataPageState extends State<DataPage> {
       }
     }
     names.sort();
+    // v1.1：自动估值摘要（与计算管线同一估值键解析：代理估值键 + 是否已有估值行）
+    final valAlgo = await widget.controller.loadValuationAlgo();
+    final localIdxRows = await widget.controller.db.customSelect('''
+      SELECT DISTINCT i.index_code AS idx_code, COALESCE(j.name, i.index_code) AS idx_name,
+             j.valuation_name AS vname
+      FROM dim_instruments i
+      LEFT JOIN dim_indices j ON j.code = i.index_code
+      WHERE i.index_code IS NOT NULL AND i.index_code <> ''
+        AND UPPER(i.index_code) NOT LIKE 'BK%'
+        AND (i.code IN (SELECT code FROM tracked_instruments)
+             OR i.code IN (SELECT a.code FROM fact_position_daily p
+                           JOIN dim_accounts a ON a.id = p.account_id
+                           WHERE p.holding_qty > 0))
+      ORDER BY 1
+    ''').get();
+    final valKeys = await loadValuationKeyResolution(widget.controller.db);
+    final valDateRows = await widget.controller.db.customSelect(
+      'SELECT index_name AS name, MAX(date) AS d FROM fact_valuations GROUP BY index_name',
+    ).get();
+    final lastDateByKey = <String, String>{
+      for (final r in valDateRows)
+        if ((r.data['name'] as String? ?? '').trim().isNotEmpty) (r.data['name'] as String).trim(): (r.data['d'] as String? ?? ''),
+    };
+    final covered = <String>[];
+    final uncovered = <String>[];
+    var proxyCount = 0;
+    String? lastDate;
+    for (final r in localIdxRows) {
+      final code = (r.data['idx_code'] as String? ?? '').trim().toUpperCase();
+      final name = (r.data['idx_name'] as String? ?? '').trim();
+      if (code.isEmpty) continue;
+      final rawKey = ((r.data['vname'] as String? ?? '').trim().isEmpty ? name : (r.data['vname'] as String).trim());
+      final effKey = valKeys.resolution.effectiveKeyByLocalCode[code] ?? rawKey;
+      final d = lastDateByKey[effKey];
+      if (d != null && d.isNotEmpty) {
+        covered.add(code);
+        if (effKey != rawKey) proxyCount++;
+        if (lastDate == null || d.compareTo(lastDate) > 0) lastDate = d;
+      } else {
+        uncovered.add(code);
+      }
+    }
     return _DataPageData(
       states: states,
       counts: counts,
@@ -265,6 +331,12 @@ class _DataPageState extends State<DataPage> {
       savedMappings: savedMappings,
       autoSettings: autoSettings,
       autoState: autoState,
+      valAlgo: valAlgo,
+      valIndexTotal: covered.length + uncovered.length,
+      valCoveredCodes: covered,
+      valProxyCount: proxyCount,
+      valUncoveredCodes: uncovered,
+      valLastDate: lastDate,
     );
   }
 
@@ -1193,6 +1265,12 @@ class _DataPageState extends State<DataPage> {
                             icon: const Icon(Icons.auto_fix_high_outlined, size: 18),
                             label: const Text('批量补齐'),
                           ),
+                          FilledButton.icon(
+                            key: const Key('index-link-autolink-entry'),
+                            onPressed: busy ? null : _openIndexLinkAuto,
+                            icon: const Icon(Icons.travel_explore, size: 18),
+                            label: const Text('自动关联指数'),
+                          ),
                           Text('共维护追踪标的的对应指数与参考比例', style: Theme.of(context).textTheme.bodySmall),
                         ],
                       ),
@@ -1275,7 +1353,94 @@ class _DataPageState extends State<DataPage> {
                           ),
                         ),
                     ]),
-                    _section(context, '③ 股指估值（东方财富 App「指数估值」页）', [
+                    _section(context, '③ 股指估值（自动同步为主 · 手工兜底）', [
+                      Text('自动估值（蛋卷公开指数估值：PE/PB 历史分位 + 股息率分位）', style: Theme.of(context).textTheme.titleSmall),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          _ValPill(label: '当前口径', value: AppController.valuationAlgoLabel(data.valAlgo)),
+                          _ValPill(label: '估值覆盖', value: '${data.valCoveredCodes.length}/${data.valIndexTotal}'),
+                          if (data.valProxyCount > 0) _ValPill(label: '代理估值', value: '${data.valProxyCount} 只'),
+                          _ValPill(label: '最近估值日期', value: data.valLastDate ?? '—'),
+                        ],
+                      ),
+                      if (data.valIndexTotal == 0)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 8),
+                          child: Text('还没有已绑定对应指数的追踪标的：为追踪标的绑定指数后会自动抓取估值。', style: Theme.of(context).textTheme.bodySmall),
+                        ),
+                      if (data.valUncoveredCodes.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 8),
+                          child: Text(
+                            '未覆盖 ${data.valUncoveredCodes.length} 只：${data.valUncoveredCodes.take(6).join('、')}'
+                            '${data.valUncoveredCodes.length > 6 ? ' 等 ${data.valUncoveredCodes.length} 个' : ''}'
+                            '（未覆盖按价格位置计算，无需手工补录）',
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        ),
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 10,
+                        runSpacing: 8,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          FilledButton.icon(
+                            key: const Key('valuation-sync-now'),
+                            onPressed: busy
+                                ? null
+                                : () async {
+                                    final msg = await c.syncAutoValuations(force: true);
+                                    if (!mounted) return;
+                                    _toast(msg, isError: msg.contains('失败指数') && !msg.contains('失败指数 0 个'));
+                                    if (mounted) _reload();
+                                  },
+                            icon: const Icon(Icons.cloud_download_outlined),
+                            label: const Text('立即同步估值'),
+                          ),
+                          SizedBox(
+                            width: 260,
+                            child: KeyedSubtree(
+                              key: const Key('valuation-algo-selector'),
+                              child: DropdownButtonFormField<ValuationAlgo>(
+                                key: ValueKey(data.valAlgo),
+                                initialValue: data.valAlgo,
+                                isExpanded: true,
+                                decoration: const InputDecoration(labelText: '低估比例算法', isDense: true, border: OutlineInputBorder()),
+                                items: [
+                                  for (final a in ValuationAlgo.values)
+                                    DropdownMenuItem(value: a, child: Text(AppController.valuationAlgoLabel(a), overflow: TextOverflow.ellipsis)),
+                                ],
+                                onChanged: busy
+                                    ? null
+                                    : (v) async {
+                                        if (v == null || v == data.valAlgo) return;
+                                        await c.setValuationAlgoVersion(v);
+                                        if (mounted) _reload();
+                                      },
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        '自动分位估值：非金融周期 = 0.45×(1−PE分位) + 0.35×(1−PB分位) + 0.20×股息率分位；'
+                        '金融/周期（PB 主导）= 0.15/0.65/0.20。分位取近 10 年滚动（至少 3 年）；缺项分子分母同剔；'
+                        '无估值指数按价格位置计算。每日自动同步一次，也可点「立即同步估值」。',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                      const Divider(height: 24),
+                      ExpansionTile(
+                        key: const Key('valuation-manual-advanced'),
+                        tilePadding: EdgeInsets.zero,
+                        title: Text('高级：手工估值与自定义接口', style: Theme.of(context).textTheme.titleSmall),
+                        subtitle: const Text('自动估值已覆盖主流宽基与行业指数；未覆盖或需手工补录/接入自有接口时展开。'),
+                        childrenPadding: const EdgeInsets.only(bottom: 10),
+                        expandedCrossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
                       Text('手工录入', style: Theme.of(context).textTheme.titleSmall),
                       const SizedBox(height: 8),
                       Wrap(
@@ -1456,6 +1621,8 @@ class _DataPageState extends State<DataPage> {
                             '每个指数的抓取/写入/跳过/失败原因见上表，失败信息同时脱敏写入同步日志。',
                             style: Theme.of(context).textTheme.bodySmall,
                           ),
+                        ],
+                      ),
                         ],
                       ),
                     ]),
@@ -1875,6 +2042,34 @@ class _SavedMappingsDialogState extends State<_SavedMappingsDialog> {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 自动估值摘要里的一个小标签（名称 + 值）。
+class _ValPill extends StatelessWidget {
+  const _ValPill({required this.label, required this.value});
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: cs.surfaceContainerHighest.withValues(alpha: 0.5),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: cs.outlineVariant),
+      ),
+      child: Text.rich(
+        TextSpan(
+          children: [
+            TextSpan(text: '$label：', style: Theme.of(context).textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
+            TextSpan(text: value, style: Theme.of(context).textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w600)),
+          ],
         ),
       ),
     );

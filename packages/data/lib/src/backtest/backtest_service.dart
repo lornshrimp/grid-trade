@@ -10,6 +10,8 @@ import 'package:cryptography/cryptography.dart';
 import 'package:drift/drift.dart';
 
 import '../database.dart';
+import '../valuation/danjuan_provider.dart' show normalizeDanjuanIndexCode;
+import '../valuation/valuation_algo_settings.dart';
 import 'backtest_repository.dart';
 
 class BacktestRunOutput {
@@ -117,18 +119,39 @@ class BacktestService {
       datesByCode: {for (final e in barsByCode.entries) e.key: [for (final b in e.value) b.date]},
     );
 
-    // 估值：dim_instruments.indexCode → dim_indices.valuation_name → fact_valuations
+    // 估值：dim_instruments.indexCode → 有效估值键（v1.1 含代理映射）→ fact_valuations
     final indices = await (db.select(db.dimIndices)).get();
     final valNameByIndexCode = {for (final i in indices) i.code: i.valuationName};
+    final nameByIndexCode = {for (final i in indices) i.code: (i.name ?? '').trim()};
+    final keyRes = await loadValuationKeyResolution(db);
+    final algo = await ValuationAlgoSetting.read(db);
     final valRows = await (db.select(db.factValuations)).get();
     final store = ValuationStore();
     for (final r in insRows) {
       final ic = r.indexCode;
       if (ic == null) continue;
-      final vn = valNameByIndexCode[ic];
+      final icu = ic.trim().toUpperCase();
+      final vn = keyRes.resolution.effectiveKeyByLocalCode[icu] ?? valNameByIndexCode[ic];
       if (vn == null) continue;
       for (final v in valRows.where((v) => v.indexName == vn)) {
-        final low = v.undervalueRatio ?? computeUndervalueRatio(pePbPct: v.pePbPct, roe: v.roe, prosperity: v.prosperity);
+        final pbPrimary = isPbPrimaryIndex(
+          code: icu,
+          name: nameByIndexCode[ic] ?? v.indexName,
+          pbFlag: keyRes.context.djPbFlags[normalizeDanjuanIndexCode(icu)],
+          overrideCodes: keyRes.context.pbPrimaryOverride,
+        );
+        final low = resolveValuationLowRate(
+          mode: CalcMode.v2,
+          algo: algo,
+          lowRate: v.undervalueRatio,
+          pePbPct: v.pePbPct,
+          roe: v.roe,
+          prosperity: v.prosperity,
+          pePct: v.pePct,
+          pbPct: v.pbPct,
+          divPct: v.divPct,
+          pbPrimary: pbPrimary,
+        );
         store.add(ic, ValuationRecord(date: v.date, lowRate: low, prosperity: v.prosperity, pePbPct: v.pePbPct));
       }
     }

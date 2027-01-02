@@ -131,8 +131,16 @@ class FallbackMarketDataProvider implements MarketDataProvider {
       _callQuote((p) => p.fetchAdjFactors(code, start: start));
 
   @override
-  Future<List<RawBar>> fetchIndexBars(String indexCode, {DateTime? start, DateTime? end}) =>
-      _callQuote((p) => p.fetchIndexBars(indexCode, start: start, end: end));
+  Future<List<RawBar>> fetchIndexBars(String indexCode, {DateTime? start, DateTime? end}) {
+    // BK 行业板块指数只有东财认（腾讯代码体系不认 BK）：固定走东财、不轮换备源（v1.1）。
+    if (indexCode.trim().toUpperCase().startsWith('BK')) {
+      for (final p in _sources) {
+        if (p is EastMoneyProvider) return p.fetchIndexBars(indexCode, start: start, end: end);
+      }
+      throw MarketException('BK 板块行情仅支持东财数据源：$indexCode');
+    }
+    return _callQuote((p) => p.fetchIndexBars(indexCode, start: start, end: end));
+  }
 
   @override
   Future<List<String>> fetchTradeCalendar({int? year}) =>

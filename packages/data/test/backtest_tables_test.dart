@@ -3,10 +3,10 @@ import 'package:data/data.dart';
 import 'package:test/test.dart';
 
 void main() {
-  test('schemaVersion=3，bt_* 三表可增删查且不影响其他表', () async {
+  test('schemaVersion=4，bt_* 三表可增删查且不影响其他表', () async {
     final db = AppDatabase.memory();
     addTearDown(db.close);
-    expect(db.schemaVersion, 3);
+    expect(db.schemaVersion, 4);
     await db.into(db.appMeta).insertOnConflictUpdate(AppMetaCompanion.insert(key: 'keep', value: '1'));
     final repo = BacktestRepository(db);
     const cfg = BacktestConfig(startDate: '2026-01-01', endDate: '2026-01-05', codes: ['510300']);

@@ -113,10 +113,76 @@ class EastMoneyProvider implements MarketDataProvider {
 
   void close() {
     _klineCache.clear();
+    _industryCache.clear();
+    _boardCache = null;
     if (_ownsClient) _client.close();
   }
 
-  void clearCache() => _klineCache.clear();
+  void clearCache() {
+    _klineCache.clear();
+    _industryCache.clear();
+    _boardCache = null;
+  }
+
+  /// 个股所属东财行业名缓存（v1.1，`f127`，如「白酒Ⅱ」）。
+  final Map<String, String?> _industryCache = {};
+
+  /// 东财行业板块全表缓存（`fs=m:90+t:2`，本次运行只拉一次）。
+  List<({String code, String name})>? _boardCache;
+
+  /// 拉取个股所属行业名称（东财 `stock/get` 的 `f127`）；无数据返回 null，失败抛 [MarketException]。
+  Future<String?> fetchStockIndustryName(String code) async {
+    final c = code.trim().toUpperCase();
+    if (_industryCache.containsKey(c)) return _industryCache[c];
+    final uri = Uri.https('push2.eastmoney.com', '/api/qt/stock/get', {
+      'secid': secId(c),
+      'fields': 'f57,f58,f127',
+    });
+    final resp = await _getWithRetry(uri, headers: {
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
+      'Referer': 'https://quote.eastmoney.com/',
+    }, label: '东财行业接口（$c）');
+    final body = jsonDecode(utf8.decode(resp.bodyBytes));
+    if (body is! Map) throw MarketException('东财行业返回格式异常（$c）');
+    final data = body['data'];
+    final raw = data is Map ? data['f127'] : null;
+    final name = raw?.toString().trim();
+    final out = (name == null || name.isEmpty || name == '-') ? null : name;
+    _industryCache[c] = out;
+    return out;
+  }
+
+  /// 拉取东财行业板块列表（`BKxxxx` → 名称），本次实例内存缓存。
+  Future<List<({String code, String name})>> fetchIndustryBoards() async {
+    final cached = _boardCache;
+    if (cached != null) return cached;
+    final uri = Uri.https('push2.eastmoney.com', '/api/qt/clist/get', {
+      'pn': '1',
+      'pz': '500',
+      'po': '1',
+      'np': '1',
+      'fltt': '2',
+      'invt': '2',
+      'fs': 'm:90+t:2',
+      'fields': 'f12,f14',
+    });
+    final resp = await _getWithRetry(uri, headers: {
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
+      'Referer': 'https://quote.eastmoney.com/',
+    }, label: '东财行业板块列表');
+    final body = jsonDecode(utf8.decode(resp.bodyBytes));
+    final data = body is Map ? body['data'] : null;
+    final diff = (data is Map ? data['diff'] : null) as List? ?? const [];
+    final out = <({String code, String name})>[];
+    for (final it in diff) {
+      if (it is! Map) continue;
+      final code = (it['f12'] ?? '').toString().trim().toUpperCase();
+      final name = (it['f14'] ?? '').toString().trim();
+      if (code.startsWith('BK') && name.isNotEmpty) out.add((code: code, name: name));
+    }
+    _boardCache = out;
+    return out;
+  }
 
   /// 代码 → secid（市场前缀：1=沪，0=深/北）。
   ///
@@ -128,6 +194,8 @@ class EastMoneyProvider implements MarketDataProvider {
       // 已带市场前缀，如 1.510300
       return c;
     }
+    // 东财行业/概念板块（v1.1）：BKxxxx 固定归市场 90（必须放在其它前缀规则之前）
+    if (c.startsWith('BK')) return '90.$c';
     if (isIndex) {
       if (c.startsWith('399')) return '0.$c';
       return '1.$c';

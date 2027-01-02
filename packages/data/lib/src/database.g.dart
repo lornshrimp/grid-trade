@@ -123,6 +123,32 @@ class $DimInstrumentsTable extends DimInstruments
     ),
     defaultValue: const Constant(true),
   );
+  static const VerificationMeta _indexLinkSourceMeta = const VerificationMeta(
+    'indexLinkSource',
+  );
+  @override
+  late final GeneratedColumn<String> indexLinkSource = GeneratedColumn<String>(
+    'index_link_source',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _indexLinkLockedMeta = const VerificationMeta(
+    'indexLinkLocked',
+  );
+  @override
+  late final GeneratedColumn<bool> indexLinkLocked = GeneratedColumn<bool>(
+    'index_link_locked',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("index_link_locked" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     code,
@@ -135,6 +161,8 @@ class $DimInstrumentsTable extends DimInstruments
     isInvested,
     groupName,
     isActive,
+    indexLinkSource,
+    indexLinkLocked,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -210,6 +238,24 @@ class $DimInstrumentsTable extends DimInstruments
         isActive.isAcceptableOrUnknown(data['is_active']!, _isActiveMeta),
       );
     }
+    if (data.containsKey('index_link_source')) {
+      context.handle(
+        _indexLinkSourceMeta,
+        indexLinkSource.isAcceptableOrUnknown(
+          data['index_link_source']!,
+          _indexLinkSourceMeta,
+        ),
+      );
+    }
+    if (data.containsKey('index_link_locked')) {
+      context.handle(
+        _indexLinkLockedMeta,
+        indexLinkLocked.isAcceptableOrUnknown(
+          data['index_link_locked']!,
+          _indexLinkLockedMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -259,6 +305,14 @@ class $DimInstrumentsTable extends DimInstruments
         DriftSqlType.bool,
         data['${effectivePrefix}is_active'],
       )!,
+      indexLinkSource: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}index_link_source'],
+      ),
+      indexLinkLocked: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}index_link_locked'],
+      )!,
     );
   }
 
@@ -283,6 +337,12 @@ class DimInstrument extends DataClass implements Insertable<DimInstrument> {
   final bool isInvested;
   final String? groupName;
   final bool isActive;
+
+  /// 指数关联来源（v1.1）：manual / f10_benchmark / industry_map / industry_bk / correlation / name_match；旧数据为 null
+  final String? indexLinkSource;
+
+  /// 手工锁定（v1.1）：true 时自动关联任务一律跳过
+  final bool indexLinkLocked;
   const DimInstrument({
     required this.code,
     this.name,
@@ -294,6 +354,8 @@ class DimInstrument extends DataClass implements Insertable<DimInstrument> {
     required this.isInvested,
     this.groupName,
     required this.isActive,
+    this.indexLinkSource,
+    required this.indexLinkLocked,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -322,6 +384,10 @@ class DimInstrument extends DataClass implements Insertable<DimInstrument> {
       map['group_name'] = Variable<String>(groupName);
     }
     map['is_active'] = Variable<bool>(isActive);
+    if (!nullToAbsent || indexLinkSource != null) {
+      map['index_link_source'] = Variable<String>(indexLinkSource);
+    }
+    map['index_link_locked'] = Variable<bool>(indexLinkLocked);
     return map;
   }
 
@@ -349,6 +415,10 @@ class DimInstrument extends DataClass implements Insertable<DimInstrument> {
           ? const Value.absent()
           : Value(groupName),
       isActive: Value(isActive),
+      indexLinkSource: indexLinkSource == null && nullToAbsent
+          ? const Value.absent()
+          : Value(indexLinkSource),
+      indexLinkLocked: Value(indexLinkLocked),
     );
   }
 
@@ -368,6 +438,8 @@ class DimInstrument extends DataClass implements Insertable<DimInstrument> {
       isInvested: serializer.fromJson<bool>(json['isInvested']),
       groupName: serializer.fromJson<String?>(json['groupName']),
       isActive: serializer.fromJson<bool>(json['isActive']),
+      indexLinkSource: serializer.fromJson<String?>(json['indexLinkSource']),
+      indexLinkLocked: serializer.fromJson<bool>(json['indexLinkLocked']),
     );
   }
   @override
@@ -384,6 +456,8 @@ class DimInstrument extends DataClass implements Insertable<DimInstrument> {
       'isInvested': serializer.toJson<bool>(isInvested),
       'groupName': serializer.toJson<String?>(groupName),
       'isActive': serializer.toJson<bool>(isActive),
+      'indexLinkSource': serializer.toJson<String?>(indexLinkSource),
+      'indexLinkLocked': serializer.toJson<bool>(indexLinkLocked),
     };
   }
 
@@ -398,6 +472,8 @@ class DimInstrument extends DataClass implements Insertable<DimInstrument> {
     bool? isInvested,
     Value<String?> groupName = const Value.absent(),
     bool? isActive,
+    Value<String?> indexLinkSource = const Value.absent(),
+    bool? indexLinkLocked,
   }) => DimInstrument(
     code: code ?? this.code,
     name: name.present ? name.value : this.name,
@@ -409,6 +485,10 @@ class DimInstrument extends DataClass implements Insertable<DimInstrument> {
     isInvested: isInvested ?? this.isInvested,
     groupName: groupName.present ? groupName.value : this.groupName,
     isActive: isActive ?? this.isActive,
+    indexLinkSource: indexLinkSource.present
+        ? indexLinkSource.value
+        : this.indexLinkSource,
+    indexLinkLocked: indexLinkLocked ?? this.indexLinkLocked,
   );
   DimInstrument copyWithCompanion(DimInstrumentsCompanion data) {
     return DimInstrument(
@@ -426,6 +506,12 @@ class DimInstrument extends DataClass implements Insertable<DimInstrument> {
           : this.isInvested,
       groupName: data.groupName.present ? data.groupName.value : this.groupName,
       isActive: data.isActive.present ? data.isActive.value : this.isActive,
+      indexLinkSource: data.indexLinkSource.present
+          ? data.indexLinkSource.value
+          : this.indexLinkSource,
+      indexLinkLocked: data.indexLinkLocked.present
+          ? data.indexLinkLocked.value
+          : this.indexLinkLocked,
     );
   }
 
@@ -441,7 +527,9 @@ class DimInstrument extends DataClass implements Insertable<DimInstrument> {
           ..write('refRatio: $refRatio, ')
           ..write('isInvested: $isInvested, ')
           ..write('groupName: $groupName, ')
-          ..write('isActive: $isActive')
+          ..write('isActive: $isActive, ')
+          ..write('indexLinkSource: $indexLinkSource, ')
+          ..write('indexLinkLocked: $indexLinkLocked')
           ..write(')'))
         .toString();
   }
@@ -458,6 +546,8 @@ class DimInstrument extends DataClass implements Insertable<DimInstrument> {
     isInvested,
     groupName,
     isActive,
+    indexLinkSource,
+    indexLinkLocked,
   );
   @override
   bool operator ==(Object other) =>
@@ -472,7 +562,9 @@ class DimInstrument extends DataClass implements Insertable<DimInstrument> {
           other.refRatio == this.refRatio &&
           other.isInvested == this.isInvested &&
           other.groupName == this.groupName &&
-          other.isActive == this.isActive);
+          other.isActive == this.isActive &&
+          other.indexLinkSource == this.indexLinkSource &&
+          other.indexLinkLocked == this.indexLinkLocked);
 }
 
 class DimInstrumentsCompanion extends UpdateCompanion<DimInstrument> {
@@ -486,6 +578,8 @@ class DimInstrumentsCompanion extends UpdateCompanion<DimInstrument> {
   final Value<bool> isInvested;
   final Value<String?> groupName;
   final Value<bool> isActive;
+  final Value<String?> indexLinkSource;
+  final Value<bool> indexLinkLocked;
   final Value<int> rowid;
   const DimInstrumentsCompanion({
     this.code = const Value.absent(),
@@ -498,6 +592,8 @@ class DimInstrumentsCompanion extends UpdateCompanion<DimInstrument> {
     this.isInvested = const Value.absent(),
     this.groupName = const Value.absent(),
     this.isActive = const Value.absent(),
+    this.indexLinkSource = const Value.absent(),
+    this.indexLinkLocked = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   DimInstrumentsCompanion.insert({
@@ -511,6 +607,8 @@ class DimInstrumentsCompanion extends UpdateCompanion<DimInstrument> {
     this.isInvested = const Value.absent(),
     this.groupName = const Value.absent(),
     this.isActive = const Value.absent(),
+    this.indexLinkSource = const Value.absent(),
+    this.indexLinkLocked = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : code = Value(code);
   static Insertable<DimInstrument> custom({
@@ -524,6 +622,8 @@ class DimInstrumentsCompanion extends UpdateCompanion<DimInstrument> {
     Expression<bool>? isInvested,
     Expression<String>? groupName,
     Expression<bool>? isActive,
+    Expression<String>? indexLinkSource,
+    Expression<bool>? indexLinkLocked,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -537,6 +637,8 @@ class DimInstrumentsCompanion extends UpdateCompanion<DimInstrument> {
       if (isInvested != null) 'is_invested': isInvested,
       if (groupName != null) 'group_name': groupName,
       if (isActive != null) 'is_active': isActive,
+      if (indexLinkSource != null) 'index_link_source': indexLinkSource,
+      if (indexLinkLocked != null) 'index_link_locked': indexLinkLocked,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -552,6 +654,8 @@ class DimInstrumentsCompanion extends UpdateCompanion<DimInstrument> {
     Value<bool>? isInvested,
     Value<String?>? groupName,
     Value<bool>? isActive,
+    Value<String?>? indexLinkSource,
+    Value<bool>? indexLinkLocked,
     Value<int>? rowid,
   }) {
     return DimInstrumentsCompanion(
@@ -565,6 +669,8 @@ class DimInstrumentsCompanion extends UpdateCompanion<DimInstrument> {
       isInvested: isInvested ?? this.isInvested,
       groupName: groupName ?? this.groupName,
       isActive: isActive ?? this.isActive,
+      indexLinkSource: indexLinkSource ?? this.indexLinkSource,
+      indexLinkLocked: indexLinkLocked ?? this.indexLinkLocked,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -602,6 +708,12 @@ class DimInstrumentsCompanion extends UpdateCompanion<DimInstrument> {
     if (isActive.present) {
       map['is_active'] = Variable<bool>(isActive.value);
     }
+    if (indexLinkSource.present) {
+      map['index_link_source'] = Variable<String>(indexLinkSource.value);
+    }
+    if (indexLinkLocked.present) {
+      map['index_link_locked'] = Variable<bool>(indexLinkLocked.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -621,6 +733,8 @@ class DimInstrumentsCompanion extends UpdateCompanion<DimInstrument> {
           ..write('isInvested: $isInvested, ')
           ..write('groupName: $groupName, ')
           ..write('isActive: $isActive, ')
+          ..write('indexLinkSource: $indexLinkSource, ')
+          ..write('indexLinkLocked: $indexLinkLocked, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -4672,6 +4786,33 @@ class $FactValuationsTable extends FactValuations
     type: DriftSqlType.double,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _pePctMeta = const VerificationMeta('pePct');
+  @override
+  late final GeneratedColumn<double> pePct = GeneratedColumn<double>(
+    'pe_pct',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _pbPctMeta = const VerificationMeta('pbPct');
+  @override
+  late final GeneratedColumn<double> pbPct = GeneratedColumn<double>(
+    'pb_pct',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _divPctMeta = const VerificationMeta('divPct');
+  @override
+  late final GeneratedColumn<double> divPct = GeneratedColumn<double>(
+    'div_pct',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _sourceMeta = const VerificationMeta('source');
   @override
   late final GeneratedColumn<String> source = GeneratedColumn<String>(
@@ -4701,6 +4842,9 @@ class $FactValuationsTable extends FactValuations
     pePbPct,
     roe,
     prosperity,
+    pePct,
+    pbPct,
+    divPct,
     source,
     batchId,
   ];
@@ -4759,6 +4903,24 @@ class $FactValuationsTable extends FactValuations
         prosperity.isAcceptableOrUnknown(data['prosperity']!, _prosperityMeta),
       );
     }
+    if (data.containsKey('pe_pct')) {
+      context.handle(
+        _pePctMeta,
+        pePct.isAcceptableOrUnknown(data['pe_pct']!, _pePctMeta),
+      );
+    }
+    if (data.containsKey('pb_pct')) {
+      context.handle(
+        _pbPctMeta,
+        pbPct.isAcceptableOrUnknown(data['pb_pct']!, _pbPctMeta),
+      );
+    }
+    if (data.containsKey('div_pct')) {
+      context.handle(
+        _divPctMeta,
+        divPct.isAcceptableOrUnknown(data['div_pct']!, _divPctMeta),
+      );
+    }
     if (data.containsKey('source')) {
       context.handle(
         _sourceMeta,
@@ -4804,6 +4966,18 @@ class $FactValuationsTable extends FactValuations
         DriftSqlType.double,
         data['${effectivePrefix}prosperity'],
       ),
+      pePct: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}pe_pct'],
+      ),
+      pbPct: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}pb_pct'],
+      ),
+      divPct: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}div_pct'],
+      ),
       source: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}source'],
@@ -4829,7 +5003,16 @@ class FactValuation extends DataClass implements Insertable<FactValuation> {
   final double? roe;
   final double? prosperity;
 
-  /// manual / excel / migration
+  /// PE(TTM) 滚动历史分位（0–1，v1.1；与旧 pePbPct 分开存，不混语义）
+  final double? pePct;
+
+  /// PB 滚动历史分位（0–1，v1.1）
+  final double? pbPct;
+
+  /// 股息率滚动历史分位（0–1，v1.1；首版自动源无长历史，写 null）
+  final double? divPct;
+
+  /// manual / excel / migration / api / danjuan
   final String source;
   final String? batchId;
   const FactValuation({
@@ -4839,6 +5022,9 @@ class FactValuation extends DataClass implements Insertable<FactValuation> {
     this.pePbPct,
     this.roe,
     this.prosperity,
+    this.pePct,
+    this.pbPct,
+    this.divPct,
     required this.source,
     this.batchId,
   });
@@ -4858,6 +5044,15 @@ class FactValuation extends DataClass implements Insertable<FactValuation> {
     }
     if (!nullToAbsent || prosperity != null) {
       map['prosperity'] = Variable<double>(prosperity);
+    }
+    if (!nullToAbsent || pePct != null) {
+      map['pe_pct'] = Variable<double>(pePct);
+    }
+    if (!nullToAbsent || pbPct != null) {
+      map['pb_pct'] = Variable<double>(pbPct);
+    }
+    if (!nullToAbsent || divPct != null) {
+      map['div_pct'] = Variable<double>(divPct);
     }
     map['source'] = Variable<String>(source);
     if (!nullToAbsent || batchId != null) {
@@ -4880,6 +5075,15 @@ class FactValuation extends DataClass implements Insertable<FactValuation> {
       prosperity: prosperity == null && nullToAbsent
           ? const Value.absent()
           : Value(prosperity),
+      pePct: pePct == null && nullToAbsent
+          ? const Value.absent()
+          : Value(pePct),
+      pbPct: pbPct == null && nullToAbsent
+          ? const Value.absent()
+          : Value(pbPct),
+      divPct: divPct == null && nullToAbsent
+          ? const Value.absent()
+          : Value(divPct),
       source: Value(source),
       batchId: batchId == null && nullToAbsent
           ? const Value.absent()
@@ -4899,6 +5103,9 @@ class FactValuation extends DataClass implements Insertable<FactValuation> {
       pePbPct: serializer.fromJson<double?>(json['pePbPct']),
       roe: serializer.fromJson<double?>(json['roe']),
       prosperity: serializer.fromJson<double?>(json['prosperity']),
+      pePct: serializer.fromJson<double?>(json['pePct']),
+      pbPct: serializer.fromJson<double?>(json['pbPct']),
+      divPct: serializer.fromJson<double?>(json['divPct']),
       source: serializer.fromJson<String>(json['source']),
       batchId: serializer.fromJson<String?>(json['batchId']),
     );
@@ -4913,6 +5120,9 @@ class FactValuation extends DataClass implements Insertable<FactValuation> {
       'pePbPct': serializer.toJson<double?>(pePbPct),
       'roe': serializer.toJson<double?>(roe),
       'prosperity': serializer.toJson<double?>(prosperity),
+      'pePct': serializer.toJson<double?>(pePct),
+      'pbPct': serializer.toJson<double?>(pbPct),
+      'divPct': serializer.toJson<double?>(divPct),
       'source': serializer.toJson<String>(source),
       'batchId': serializer.toJson<String?>(batchId),
     };
@@ -4925,6 +5135,9 @@ class FactValuation extends DataClass implements Insertable<FactValuation> {
     Value<double?> pePbPct = const Value.absent(),
     Value<double?> roe = const Value.absent(),
     Value<double?> prosperity = const Value.absent(),
+    Value<double?> pePct = const Value.absent(),
+    Value<double?> pbPct = const Value.absent(),
+    Value<double?> divPct = const Value.absent(),
     String? source,
     Value<String?> batchId = const Value.absent(),
   }) => FactValuation(
@@ -4936,6 +5149,9 @@ class FactValuation extends DataClass implements Insertable<FactValuation> {
     pePbPct: pePbPct.present ? pePbPct.value : this.pePbPct,
     roe: roe.present ? roe.value : this.roe,
     prosperity: prosperity.present ? prosperity.value : this.prosperity,
+    pePct: pePct.present ? pePct.value : this.pePct,
+    pbPct: pbPct.present ? pbPct.value : this.pbPct,
+    divPct: divPct.present ? divPct.value : this.divPct,
     source: source ?? this.source,
     batchId: batchId.present ? batchId.value : this.batchId,
   );
@@ -4951,6 +5167,9 @@ class FactValuation extends DataClass implements Insertable<FactValuation> {
       prosperity: data.prosperity.present
           ? data.prosperity.value
           : this.prosperity,
+      pePct: data.pePct.present ? data.pePct.value : this.pePct,
+      pbPct: data.pbPct.present ? data.pbPct.value : this.pbPct,
+      divPct: data.divPct.present ? data.divPct.value : this.divPct,
       source: data.source.present ? data.source.value : this.source,
       batchId: data.batchId.present ? data.batchId.value : this.batchId,
     );
@@ -4965,6 +5184,9 @@ class FactValuation extends DataClass implements Insertable<FactValuation> {
           ..write('pePbPct: $pePbPct, ')
           ..write('roe: $roe, ')
           ..write('prosperity: $prosperity, ')
+          ..write('pePct: $pePct, ')
+          ..write('pbPct: $pbPct, ')
+          ..write('divPct: $divPct, ')
           ..write('source: $source, ')
           ..write('batchId: $batchId')
           ..write(')'))
@@ -4979,6 +5201,9 @@ class FactValuation extends DataClass implements Insertable<FactValuation> {
     pePbPct,
     roe,
     prosperity,
+    pePct,
+    pbPct,
+    divPct,
     source,
     batchId,
   );
@@ -4992,6 +5217,9 @@ class FactValuation extends DataClass implements Insertable<FactValuation> {
           other.pePbPct == this.pePbPct &&
           other.roe == this.roe &&
           other.prosperity == this.prosperity &&
+          other.pePct == this.pePct &&
+          other.pbPct == this.pbPct &&
+          other.divPct == this.divPct &&
           other.source == this.source &&
           other.batchId == this.batchId);
 }
@@ -5003,6 +5231,9 @@ class FactValuationsCompanion extends UpdateCompanion<FactValuation> {
   final Value<double?> pePbPct;
   final Value<double?> roe;
   final Value<double?> prosperity;
+  final Value<double?> pePct;
+  final Value<double?> pbPct;
+  final Value<double?> divPct;
   final Value<String> source;
   final Value<String?> batchId;
   final Value<int> rowid;
@@ -5013,6 +5244,9 @@ class FactValuationsCompanion extends UpdateCompanion<FactValuation> {
     this.pePbPct = const Value.absent(),
     this.roe = const Value.absent(),
     this.prosperity = const Value.absent(),
+    this.pePct = const Value.absent(),
+    this.pbPct = const Value.absent(),
+    this.divPct = const Value.absent(),
     this.source = const Value.absent(),
     this.batchId = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -5024,6 +5258,9 @@ class FactValuationsCompanion extends UpdateCompanion<FactValuation> {
     this.pePbPct = const Value.absent(),
     this.roe = const Value.absent(),
     this.prosperity = const Value.absent(),
+    this.pePct = const Value.absent(),
+    this.pbPct = const Value.absent(),
+    this.divPct = const Value.absent(),
     this.source = const Value.absent(),
     this.batchId = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -5036,6 +5273,9 @@ class FactValuationsCompanion extends UpdateCompanion<FactValuation> {
     Expression<double>? pePbPct,
     Expression<double>? roe,
     Expression<double>? prosperity,
+    Expression<double>? pePct,
+    Expression<double>? pbPct,
+    Expression<double>? divPct,
     Expression<String>? source,
     Expression<String>? batchId,
     Expression<int>? rowid,
@@ -5047,6 +5287,9 @@ class FactValuationsCompanion extends UpdateCompanion<FactValuation> {
       if (pePbPct != null) 'pe_pb_pct': pePbPct,
       if (roe != null) 'roe': roe,
       if (prosperity != null) 'prosperity': prosperity,
+      if (pePct != null) 'pe_pct': pePct,
+      if (pbPct != null) 'pb_pct': pbPct,
+      if (divPct != null) 'div_pct': divPct,
       if (source != null) 'source': source,
       if (batchId != null) 'batch_id': batchId,
       if (rowid != null) 'rowid': rowid,
@@ -5060,6 +5303,9 @@ class FactValuationsCompanion extends UpdateCompanion<FactValuation> {
     Value<double?>? pePbPct,
     Value<double?>? roe,
     Value<double?>? prosperity,
+    Value<double?>? pePct,
+    Value<double?>? pbPct,
+    Value<double?>? divPct,
     Value<String>? source,
     Value<String?>? batchId,
     Value<int>? rowid,
@@ -5071,6 +5317,9 @@ class FactValuationsCompanion extends UpdateCompanion<FactValuation> {
       pePbPct: pePbPct ?? this.pePbPct,
       roe: roe ?? this.roe,
       prosperity: prosperity ?? this.prosperity,
+      pePct: pePct ?? this.pePct,
+      pbPct: pbPct ?? this.pbPct,
+      divPct: divPct ?? this.divPct,
       source: source ?? this.source,
       batchId: batchId ?? this.batchId,
       rowid: rowid ?? this.rowid,
@@ -5098,6 +5347,15 @@ class FactValuationsCompanion extends UpdateCompanion<FactValuation> {
     if (prosperity.present) {
       map['prosperity'] = Variable<double>(prosperity.value);
     }
+    if (pePct.present) {
+      map['pe_pct'] = Variable<double>(pePct.value);
+    }
+    if (pbPct.present) {
+      map['pb_pct'] = Variable<double>(pbPct.value);
+    }
+    if (divPct.present) {
+      map['div_pct'] = Variable<double>(divPct.value);
+    }
     if (source.present) {
       map['source'] = Variable<String>(source.value);
     }
@@ -5119,6 +5377,9 @@ class FactValuationsCompanion extends UpdateCompanion<FactValuation> {
           ..write('pePbPct: $pePbPct, ')
           ..write('roe: $roe, ')
           ..write('prosperity: $prosperity, ')
+          ..write('pePct: $pePct, ')
+          ..write('pbPct: $pbPct, ')
+          ..write('divPct: $divPct, ')
           ..write('source: $source, ')
           ..write('batchId: $batchId, ')
           ..write('rowid: $rowid')
@@ -17353,6 +17614,8 @@ typedef $$DimInstrumentsTableCreateCompanionBuilder =
       Value<bool> isInvested,
       Value<String?> groupName,
       Value<bool> isActive,
+      Value<String?> indexLinkSource,
+      Value<bool> indexLinkLocked,
       Value<int> rowid,
     });
 typedef $$DimInstrumentsTableUpdateCompanionBuilder =
@@ -17367,6 +17630,8 @@ typedef $$DimInstrumentsTableUpdateCompanionBuilder =
       Value<bool> isInvested,
       Value<String?> groupName,
       Value<bool> isActive,
+      Value<String?> indexLinkSource,
+      Value<bool> indexLinkLocked,
       Value<int> rowid,
     });
 
@@ -17426,6 +17691,16 @@ class $$DimInstrumentsTableFilterComposer
 
   ColumnFilters<bool> get isActive => $composableBuilder(
     column: $table.isActive,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get indexLinkSource => $composableBuilder(
+    column: $table.indexLinkSource,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get indexLinkLocked => $composableBuilder(
+    column: $table.indexLinkLocked,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -17488,6 +17763,16 @@ class $$DimInstrumentsTableOrderingComposer
     column: $table.isActive,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get indexLinkSource => $composableBuilder(
+    column: $table.indexLinkSource,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get indexLinkLocked => $composableBuilder(
+    column: $table.indexLinkLocked,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$DimInstrumentsTableAnnotationComposer
@@ -17532,6 +17817,16 @@ class $$DimInstrumentsTableAnnotationComposer
 
   GeneratedColumn<bool> get isActive =>
       $composableBuilder(column: $table.isActive, builder: (column) => column);
+
+  GeneratedColumn<String> get indexLinkSource => $composableBuilder(
+    column: $table.indexLinkSource,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get indexLinkLocked => $composableBuilder(
+    column: $table.indexLinkLocked,
+    builder: (column) => column,
+  );
 }
 
 class $$DimInstrumentsTableTableManager
@@ -17577,6 +17872,8 @@ class $$DimInstrumentsTableTableManager
                 Value<bool> isInvested = const Value.absent(),
                 Value<String?> groupName = const Value.absent(),
                 Value<bool> isActive = const Value.absent(),
+                Value<String?> indexLinkSource = const Value.absent(),
+                Value<bool> indexLinkLocked = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => DimInstrumentsCompanion(
                 code: code,
@@ -17589,6 +17886,8 @@ class $$DimInstrumentsTableTableManager
                 isInvested: isInvested,
                 groupName: groupName,
                 isActive: isActive,
+                indexLinkSource: indexLinkSource,
+                indexLinkLocked: indexLinkLocked,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -17603,6 +17902,8 @@ class $$DimInstrumentsTableTableManager
                 Value<bool> isInvested = const Value.absent(),
                 Value<String?> groupName = const Value.absent(),
                 Value<bool> isActive = const Value.absent(),
+                Value<String?> indexLinkSource = const Value.absent(),
+                Value<bool> indexLinkLocked = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => DimInstrumentsCompanion.insert(
                 code: code,
@@ -17615,6 +17916,8 @@ class $$DimInstrumentsTableTableManager
                 isInvested: isInvested,
                 groupName: groupName,
                 isActive: isActive,
+                indexLinkSource: indexLinkSource,
+                indexLinkLocked: indexLinkLocked,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -19765,6 +20068,9 @@ typedef $$FactValuationsTableCreateCompanionBuilder =
       Value<double?> pePbPct,
       Value<double?> roe,
       Value<double?> prosperity,
+      Value<double?> pePct,
+      Value<double?> pbPct,
+      Value<double?> divPct,
       Value<String> source,
       Value<String?> batchId,
       Value<int> rowid,
@@ -19777,6 +20083,9 @@ typedef $$FactValuationsTableUpdateCompanionBuilder =
       Value<double?> pePbPct,
       Value<double?> roe,
       Value<double?> prosperity,
+      Value<double?> pePct,
+      Value<double?> pbPct,
+      Value<double?> divPct,
       Value<String> source,
       Value<String?> batchId,
       Value<int> rowid,
@@ -19818,6 +20127,21 @@ class $$FactValuationsTableFilterComposer
 
   ColumnFilters<double> get prosperity => $composableBuilder(
     column: $table.prosperity,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get pePct => $composableBuilder(
+    column: $table.pePct,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get pbPct => $composableBuilder(
+    column: $table.pbPct,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get divPct => $composableBuilder(
+    column: $table.divPct,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -19871,6 +20195,21 @@ class $$FactValuationsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<double> get pePct => $composableBuilder(
+    column: $table.pePct,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get pbPct => $composableBuilder(
+    column: $table.pbPct,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get divPct => $composableBuilder(
+    column: $table.divPct,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get source => $composableBuilder(
     column: $table.source,
     builder: (column) => ColumnOrderings(column),
@@ -19912,6 +20251,15 @@ class $$FactValuationsTableAnnotationComposer
     column: $table.prosperity,
     builder: (column) => column,
   );
+
+  GeneratedColumn<double> get pePct =>
+      $composableBuilder(column: $table.pePct, builder: (column) => column);
+
+  GeneratedColumn<double> get pbPct =>
+      $composableBuilder(column: $table.pbPct, builder: (column) => column);
+
+  GeneratedColumn<double> get divPct =>
+      $composableBuilder(column: $table.divPct, builder: (column) => column);
 
   GeneratedColumn<String> get source =>
       $composableBuilder(column: $table.source, builder: (column) => column);
@@ -19959,6 +20307,9 @@ class $$FactValuationsTableTableManager
                 Value<double?> pePbPct = const Value.absent(),
                 Value<double?> roe = const Value.absent(),
                 Value<double?> prosperity = const Value.absent(),
+                Value<double?> pePct = const Value.absent(),
+                Value<double?> pbPct = const Value.absent(),
+                Value<double?> divPct = const Value.absent(),
                 Value<String> source = const Value.absent(),
                 Value<String?> batchId = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
@@ -19969,6 +20320,9 @@ class $$FactValuationsTableTableManager
                 pePbPct: pePbPct,
                 roe: roe,
                 prosperity: prosperity,
+                pePct: pePct,
+                pbPct: pbPct,
+                divPct: divPct,
                 source: source,
                 batchId: batchId,
                 rowid: rowid,
@@ -19981,6 +20335,9 @@ class $$FactValuationsTableTableManager
                 Value<double?> pePbPct = const Value.absent(),
                 Value<double?> roe = const Value.absent(),
                 Value<double?> prosperity = const Value.absent(),
+                Value<double?> pePct = const Value.absent(),
+                Value<double?> pbPct = const Value.absent(),
+                Value<double?> divPct = const Value.absent(),
                 Value<String> source = const Value.absent(),
                 Value<String?> batchId = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
@@ -19991,6 +20348,9 @@ class $$FactValuationsTableTableManager
                 pePbPct: pePbPct,
                 roe: roe,
                 prosperity: prosperity,
+                pePct: pePct,
+                pbPct: pbPct,
+                divPct: divPct,
                 source: source,
                 batchId: batchId,
                 rowid: rowid,

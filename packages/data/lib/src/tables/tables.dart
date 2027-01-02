@@ -23,6 +23,12 @@ class DimInstruments extends Table {
   BoolColumn get isInvested => boolean().withDefault(const Constant(false))();
   TextColumn get groupName => text().nullable()();
   BoolColumn get isActive => boolean().withDefault(const Constant(true))();
+
+  /// 指数关联来源（v1.1）：manual / f10_benchmark / industry_map / industry_bk / correlation / name_match；旧数据为 null
+  TextColumn get indexLinkSource => text().nullable()();
+
+  /// 手工锁定（v1.1）：true 时自动关联任务一律跳过
+  BoolColumn get indexLinkLocked => boolean().withDefault(const Constant(false))();
   @override
   Set<Column> get primaryKey => {code};
 }
@@ -149,7 +155,7 @@ class FactTrades extends Table {
   IntColumn get sourceRow => integer().nullable()();
 }
 
-/// 股指估值（来自东方财富 App“指数估值”人工录入 / Excel 导入）。
+/// 股指估值（手工录入 / Excel 导入 / 蛋卷自动分位）。
 class FactValuations extends Table {
   TextColumn get indexName => text()();
   TextColumn get date => text()();
@@ -157,7 +163,17 @@ class FactValuations extends Table {
   RealColumn get pePbPct => real().nullable()();
   RealColumn get roe => real().nullable()();
   RealColumn get prosperity => real().nullable()();
-  /// manual / excel / migration
+
+  /// PE(TTM) 滚动历史分位（0–1，v1.1；与旧 pePbPct 分开存，不混语义）
+  RealColumn get pePct => real().nullable()();
+
+  /// PB 滚动历史分位（0–1，v1.1）
+  RealColumn get pbPct => real().nullable()();
+
+  /// 股息率滚动历史分位（0–1，v1.1；首版自动源无长历史，写 null）
+  RealColumn get divPct => real().nullable()();
+
+  /// manual / excel / migration / api / danjuan
   TextColumn get source => text().withDefault(const Constant('manual'))();
   TextColumn get batchId => text().nullable()();
   @override

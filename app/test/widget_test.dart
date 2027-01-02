@@ -73,8 +73,10 @@ void main() {
     expect(find.text('一键体验（3 只常见 ETF）'), findsOneWidget);
     expect(find.text('② 同步行情并计算'), findsOneWidget);
     expect(find.text('同步行情并计算（推荐）'), findsOneWidget);
-    expect(find.text('③ 股指估值（东方财富 App「指数估值」页）'), findsOneWidget);
-    expect(find.text('高级：在线估值同步（HTTP JSON 接口）'), findsOneWidget);
+    expect(find.text('③ 股指估值（自动同步为主 · 手工兜底）'), findsOneWidget);
+    expect(find.text('自动估值（蛋卷公开指数估值：PE/PB 历史分位 + 股息率分位）'), findsOneWidget);
+    expect(find.text('高级：手工估值与自定义接口'), findsOneWidget);
+    expect(find.text('高级：在线估值同步（HTTP JSON 接口）'), findsNothing, reason: '手工与 HTTP 收进高级折叠区，默认不展开');
     expect(find.text('维护与配置（按需）：对应指数 · 备份与恢复'), findsOneWidget);
     expect(find.text('高级 / 可选：旧数据迁移'), findsOneWidget);
     expect(find.text('执行旧版历史数据迁移'), findsNothing, reason: '旧迁移默认折叠，不作为前置步骤');

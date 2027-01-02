@@ -44,6 +44,8 @@ class InstrumentLinkView {
     this.refRatio,
     this.effectiveIndexCode,
     this.byNameOnly = false,
+    this.linkSource,
+    this.linkLocked = false,
   });
 
   final String code;
@@ -60,6 +62,12 @@ class InstrumentLinkView {
 
   /// true 表示仅靠旧版 indexName 按名称匹配，尚未显式保存 indexCode
   final bool byNameOnly;
+
+  /// 指数关联来源（v1.1：manual / f10_benchmark / industry_map / industry_bk / correlation / name_match；旧数据 null）
+  final String? linkSource;
+
+  /// 手工锁定（true 时自动关联一律跳过）
+  final bool linkLocked;
 }
 
 /// 保存指数关联的结果（用于决定后续同步/计算方式）。
@@ -68,11 +76,16 @@ class InstrumentLinkUpdate {
     required this.changed,
     required this.indexChanged,
     required this.needsIndexSync,
+    this.metaChanged = false,
   });
 
+  /// 绑定数据（指数代码 / 名称 / 参考比例）是否变化
   final bool changed;
   final bool indexChanged;
   final bool needsIndexSync;
+
+  /// 仅来源/锁定标记变化（不触发重算）
+  final bool metaChanged;
 }
 
 /// 指数关联建议的置信度（纯本地名称/代码匹配，不联网）。
@@ -94,6 +107,8 @@ class IndexLinkSuggestion {
     this.candidate,
     this.confidence = IndexLinkConfidence.none,
     this.reason = '',
+    this.linkSource,
+    this.linkLocked = false,
   });
 
   final String code;
@@ -120,6 +135,12 @@ class IndexLinkSuggestion {
   /// 一句中文依据
   final String reason;
 
+  /// 指数关联来源（v1.1；旧数据 null）
+  final String? linkSource;
+
+  /// 手工锁定
+  final bool linkLocked;
+
   /// 已显式绑定（非仅按名称）
   bool get bound => (indexCode ?? '').isNotEmpty && !byNameOnly;
 
@@ -128,12 +149,14 @@ class IndexLinkSuggestion {
 }
 
 /// 批量保存指数关联的一条修改：[indexCode] 为 null/空表示清除绑定。
+/// [source]（v1.1）：记录关联来源（手工保存缺省写 `manual`；自动任务写实际来源）。
 class IndexLinkBatchEdit {
-  const IndexLinkBatchEdit({required this.code, this.indexCode, this.refRatio});
+  const IndexLinkBatchEdit({required this.code, this.indexCode, this.refRatio, this.source});
 
   final String code;
   final String? indexCode;
   final double? refRatio;
+  final String? source;
 }
 
 /// 批量保存指数关联的结果。
@@ -426,6 +449,8 @@ class InstrumentCatalogService {
         refRatio: r?.refRatio,
         effectiveIndexCode: eff,
         byNameOnly: byName,
+        linkSource: r?.indexLinkSource,
+        linkLocked: r?.indexLinkLocked ?? false,
       ));
     }
     return out;
@@ -469,6 +494,8 @@ class InstrumentCatalogService {
         candidate: m.candidate,
         confidence: m.confidence,
         reason: m.reason,
+        linkSource: l.linkSource,
+        linkLocked: l.linkLocked,
       ));
     }
     int confRank(IndexLinkConfidence c) => switch (c) {
@@ -526,11 +553,14 @@ class InstrumentCatalogService {
   /// - 绑定的指数若不在 dim_indices，会自动补建一条指数维度（name/valuation_name）；
   /// - 字段有变化时清除 L4–L6 物化行与水位线（L2/L3 账本保留），下次计算自动重建；
   /// - [needsIndexSync] 为 true 表示应同步该指数行情后再计算。
+  /// - [markManual]（v1.1，默认 true）：写 `index_link_source='manual'` 并加手工锁
+  ///   `index_link_locked=true`（自动任务永不再改）；内部自动/解除锁调用可传 false。
   Future<InstrumentLinkUpdate> updateIndexLink(
     String code, {
     String? indexCode,
     String? indexName,
     double? refRatio,
+    bool markManual = true,
   }) async {
     final c = code.trim().toUpperCase();
     final row = await (db.select(db.dimInstruments)..where((t) => t.code.equals(c))).getSingleOrNull();
@@ -545,16 +575,49 @@ class InstrumentCatalogService {
         indexName: indexName,
         refRatio: refRatio,
         cands: cands,
+        source: markManual ? 'manual' : null,
+        lock: markManual ? true : null,
       );
     });
     return result;
   }
 
+  /// 解除手工锁定并恢复自动关联（v1.1）：清 `index_link_locked=false`、清来源标记，
+  /// 保留当前绑定与参考比例；下次自动评估纳入该标的。返回实际解锁只数。
+  Future<int> unlockIndexLinks(Iterable<String> codes) async {
+    var n = 0;
+    await db.transaction(() async {
+      for (final raw in codes) {
+        final c = raw.trim().toUpperCase();
+        if (c.isEmpty) continue;
+        final row = await (db.select(db.dimInstruments)..where((t) => t.code.equals(c))).getSingleOrNull();
+        if (row == null) continue;
+        if (!row.indexLinkLocked && (row.indexLinkSource ?? '') != 'manual') continue;
+        await (db.update(db.dimInstruments)..where((t) => t.code.equals(c))).write(
+          const DimInstrumentsCompanion(
+            indexLinkLocked: Value(false),
+            indexLinkSource: Value(null),
+          ),
+        );
+        n++;
+      }
+    });
+    return n;
+  }
+
   /// 批量保存指数关联与参考比例（单事务）。
   ///
-  /// 逐条复用 [updateIndexLink] 的保存语义；整批只在有任何变更时清一次 L4–L6 物化与水位、
+  /// 逐条复用 [updateIndexLink] 的保存语义；整批只在有任何绑定变更时清一次 L4–L6 物化与水位、
   /// 并向 `recalc_queue` 入队一次（L4/L5/L6 三个全量任务，reason = [kIndexLinkBatchReason]）。
-  Future<IndexLinkBatchResult> batchUpdateIndexLinks(List<IndexLinkBatchEdit> edits) async {
+  ///
+  /// [automatic]（v1.1）：自动关联模式——跳过手工锁定行与（未开启 [includeUnlockedReevaluate] 时的）
+  /// 已绑定行，也跳过 `indexLinkSource='manual'` 的行；只写来源、`index_link_locked=false`，
+  /// **不碰参考比例**（一律保持行原值）；自动模式不执行清除（indexCode 为空则跳过）。
+  Future<IndexLinkBatchResult> batchUpdateIndexLinks(
+    List<IndexLinkBatchEdit> edits, {
+    bool automatic = false,
+    bool includeUnlockedReevaluate = false,
+  }) async {
     if (edits.isEmpty) {
       return const IndexLinkBatchResult(
         changed: 0,
@@ -568,43 +631,76 @@ class InstrumentCatalogService {
     var changed = 0;
     var skipped = 0;
     var cleared = 0;
+    var anyBindingChanged = false;
     final indexCodes = <String>{};
     await db.transaction(() async {
       for (final e in edits) {
         final c = e.code.trim().toUpperCase();
         final row = await (db.select(db.dimInstruments)..where((t) => t.code.equals(c))).getSingleOrNull();
         if (row == null) throw StateError('品种不存在：$c');
-        if (_isIndexRow(row)) throw StateError('指数类标的本身无需绑定对应指数');
-        final rr = e.refRatio;
-        if (rr != null && (!rr.isFinite || rr < 0 || rr > 10)) {
-          throw StateError('参考比例需在 0–10 之间：$c');
+        if (_isIndexRow(row)) {
+          if (automatic) {
+            skipped++;
+            continue;
+          }
+          throw StateError('指数类标的本身无需绑定对应指数');
         }
+        final oldIdx = (row.indexCode ?? '').trim().toUpperCase();
         final idxRaw = (e.indexCode ?? '').trim().toUpperCase();
         final idx = idxRaw.isEmpty ? null : idxRaw;
-        final oldIdx = (row.indexCode ?? '').trim().toUpperCase();
-        if (idx == oldIdx && row.refRatio == e.refRatio) {
+        final src = (e.source ?? '').trim();
+        if (automatic) {
+          // 手工锁 / 手工来源：自动任务永不改写
+          if (row.indexLinkLocked || (row.indexLinkSource ?? '') == 'manual') {
+            skipped++;
+            continue;
+          }
+          // 已绑定：未开启「重新评估未锁定自动绑定」时跳过
+          if (oldIdx.isNotEmpty && !includeUnlockedReevaluate) {
+            skipped++;
+            continue;
+          }
+          // 自动模式只绑定、不清除
+          if (idx == null) {
+            skipped++;
+            continue;
+          }
+        } else {
+          final rr = e.refRatio;
+          if (rr != null && (!rr.isFinite || rr < 0 || rr > 10)) {
+            throw StateError('参考比例需在 0–10 之间：$c');
+          }
+        }
+        final targetSource = src.isEmpty ? (automatic ? 'auto' : 'manual') : src;
+        final targetRef = automatic ? row.refRatio : e.refRatio;
+        // 手工模式：绑定与参考比例都没变 → 维持原语义直接跳过（不改锁/来源标记）。
+        if (!automatic && idx == oldIdx && row.refRatio == targetRef) {
           skipped++;
           continue;
         }
         final r = await _applyLinkRow(
           row,
           c,
-          indexCode: e.indexCode,
-          refRatio: e.refRatio,
+          indexCode: idx,
+          refRatio: targetRef,
           cands: cands,
           invalidate: false,
+          source: targetSource,
+          lock: !automatic,
         );
-        if (!r.changed) {
+        if (!r.changed && !r.metaChanged) {
           skipped++;
           continue;
         }
         changed++;
-        if (r.indexChanged) {
+        if (r.changed) anyBindingChanged = true;
+        if (r.changed && r.indexChanged) {
           if (idx != null) indexCodes.add(idx);
           if (idx == null && oldIdx.isNotEmpty) cleared++;
         }
       }
-      if (changed > 0) {
+      if (changed > 0 && anyBindingChanged) {
+        // 仅来源/锁定标记变化不需要重算；有任何绑定数据变化才清 L4–L6 并入队。
         await TrackingService(db).invalidateCalc();
         final now = DateTime.now().toUtc().toIso8601String();
         for (final layer in const ['L4', 'L5', 'L6']) {
@@ -637,6 +733,8 @@ class InstrumentCatalogService {
     double? refRatio,
     List<IndexCandidate>? cands,
     bool invalidate = true,
+    String? source,
+    bool? lock,
   }) async {
     if (_isIndexRow(row)) throw StateError('指数类标的本身无需绑定对应指数');
     if (refRatio != null && (!refRatio.isFinite || refRatio < 0 || refRatio > 10)) {
@@ -686,6 +784,9 @@ class InstrumentCatalogService {
     final nameChanged = idx == null ? oldName.isNotEmpty : newName != oldName;
     final refChanged = row.refRatio != refRatio;
     final changed = indexChanged || nameChanged || refChanged;
+    final oldSource = row.indexLinkSource;
+    final oldLocked = row.indexLinkLocked;
+    final metaChanged = (source != null && source != oldSource) || (lock != null && lock != oldLocked);
     var needsIndexSync = false;
     if (idx != null) {
       final raw = await db
@@ -696,7 +797,7 @@ class InstrumentCatalogService {
           .get();
       needsIndexSync = indexChanged || raw.isEmpty || adj.isEmpty;
     }
-    if (!changed && dimInsert == null && dimPatch == null) {
+    if (!changed && !metaChanged && dimInsert == null && dimPatch == null) {
       return InstrumentLinkUpdate(changed: false, indexChanged: false, needsIndexSync: needsIndexSync);
     }
     if (idx != null) {
@@ -706,18 +807,21 @@ class InstrumentCatalogService {
         await (db.update(db.dimIndices)..where((t) => t.code.equals(idx))).write(dimPatch);
       }
     }
-    if (changed) {
+    if (changed || metaChanged) {
       await (db.update(db.dimInstruments)..where((t) => t.code.equals(c))).write(DimInstrumentsCompanion(
         indexCode: Value(idx),
         indexName: Value(idx == null ? null : newName),
         refRatio: Value(refRatio),
+        indexLinkSource: source != null ? Value(source) : const Value.absent(),
+        indexLinkLocked: lock != null ? Value(lock) : const Value.absent(),
       ));
-      if (invalidate) await TrackingService(db).invalidateCalc();
+      if (invalidate && (changed || refChanged)) await TrackingService(db).invalidateCalc();
     }
     return InstrumentLinkUpdate(
       changed: changed,
       indexChanged: indexChanged,
       needsIndexSync: needsIndexSync,
+      metaChanged: metaChanged,
     );
   }
 

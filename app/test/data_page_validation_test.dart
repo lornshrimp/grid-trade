@@ -9,6 +9,15 @@ Finder _fieldByLabel(String label) => find.ancestor(
       matching: find.byType(TextField),
     );
 
+/// v1.1：手工估值表单默认收进「高级：手工估值与自定义接口」折叠区，先展开再操作。
+Future<void> _expandValuationAdvanced(WidgetTester tester) async {
+  final tile = find.byKey(const Key('valuation-manual-advanced'));
+  await tester.ensureVisible(tile);
+  await tester.tap(find.text('高级：手工估值与自定义接口'));
+  await tester.pumpAndSettle();
+  expect(find.text('保存估值'), findsOneWidget);
+}
+
 void main() {
   testWidgets('手工估值：非法输入不落库，字段下方给出原因', (tester) async {
     tester.view.physicalSize = const Size(1400, 2000);
@@ -20,6 +29,7 @@ void main() {
     final c = AppController(db);
     await tester.pumpWidget(MaterialApp(home: DataPage(controller: c)));
     await tester.pumpAndSettle();
+    await _expandValuationAdvanced(tester);
 
     await tester.enterText(_fieldByLabel('指数名称（如 沪深300）'), '沪深300');
     await tester.enterText(_fieldByLabel('PE/PB百分位'), 'abc');
@@ -50,6 +60,7 @@ void main() {
     final c = AppController(db);
     await tester.pumpWidget(MaterialApp(home: DataPage(controller: c)));
     await tester.pumpAndSettle();
+    await _expandValuationAdvanced(tester);
 
     await tester.enterText(_fieldByLabel('指数名称（如 沪深300）'), '沪深300');
     await tester.enterText(_fieldByLabel('PE/PB百分位'), '0.35');

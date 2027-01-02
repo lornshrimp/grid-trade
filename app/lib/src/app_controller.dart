@@ -275,7 +275,9 @@ class AppController extends ChangeNotifier {
       LEFT JOIN dim_indices j ON j.code = i.index_code
       WHERE i.index_code IS NOT NULL AND i.index_code <> ''
         AND (i.code IN (SELECT code FROM tracked_instruments)
-             OR i.code IN (SELECT code FROM fact_position_daily WHERE holding_qty > 0))
+             OR i.code IN (SELECT a.code FROM fact_position_daily p
+                           JOIN dim_accounts a ON a.id = p.account_id
+                           WHERE p.holding_qty > 0))
     ''').get();
     return [for (final r in list) (code: r.read<String>('index_code'), name: r.read<String>('name'))];
   }
@@ -314,6 +316,189 @@ class AppController extends ChangeNotifier {
     });
     return results;
   }
+
+  // ---------------------------------------------------------------------------
+  // 自动估值与指数自动关联（v1.1）：估值口径切换、蛋卷自动估值、后台自动关联与日志
+  // ---------------------------------------------------------------------------
+
+  /// 仅测试用：替换自动估值真实网络调用（`syncForIndices`）。
+  @visibleForTesting
+  Future<AutoValuationSyncResult> Function(Set<String> localIndexCodes, {bool force, bool overwriteManual})?
+      debugAutoValuationOverride;
+
+  /// 仅测试用：替换新标的后台单只自动关联评估（`evaluateFor`）。
+  @visibleForTesting
+  Future<AutoLinkEvaluation?> Function(String code)? debugAutoLinkOverride;
+
+  /// 仅测试用：替换在线自动评估所用服务（批量弹窗在线模式）。
+  @visibleForTesting
+  AutoIndexLinkService Function()? debugAutoLinkServiceFactory;
+
+  /// 在线自动评估一组标的（批量弹窗用）：串行限速、可取消，返回已收集结果（取消后保留已返回部分）。
+  Future<List<AutoLinkEvaluation>> evaluateAutoLinks(
+    List<String> codes, {
+    bool includeAutoReevaluate = false,
+    void Function(int done, int total, String code)? onProgress,
+    bool Function()? isCancelled,
+  }) async {
+    final svc = debugAutoLinkServiceFactory?.call() ?? AutoIndexLinkService(db);
+    try {
+      return await svc.evaluateAll(
+        codes,
+        includeAutoReevaluate: includeAutoReevaluate,
+        onProgress: onProgress,
+        isCancelled: isCancelled,
+      );
+    } finally {
+      svc.close();
+    }
+  }
+
+  /// 当前低估比例算法版本（v1.1，缺省 auto_v2）。
+  Future<ValuationAlgo> loadValuationAlgo() => ValuationAlgoSetting.read(db);
+
+  static String valuationAlgoLabel(ValuationAlgo algo) =>
+      algo == ValuationAlgo.autoV2 ? '自动分位估值（推荐）' : '原 Excel 三指标合成';
+
+  /// 切换低估比例算法版本：写 `app_meta` → 仅失效 L4–L6（不重建 L2/L3 账本）→ 增量重算。
+  Future<void> setValuationAlgoVersion(ValuationAlgo algo) =>
+      _run('切换低估比例口径并重算…', () async {
+        final cur = await ValuationAlgoSetting.read(db);
+        if (cur == algo) return '当前已是「${valuationAlgoLabel(algo)}」';
+        await ValuationAlgoSetting.write(db, algo);
+        await tracking.invalidateCalc();
+        final tail = await _runJob('calc');
+        return '已切换低估比例口径为「${valuationAlgoLabel(algo)}」，已失效 L4–L6 并重算：$tail';
+      });
+
+  Future<void> _logSync(String kind, {String? target, required bool ok, required String message, int? rows}) async {
+    try {
+      final now = DateTime.now().toUtc().toIso8601String();
+      await db.customStatement(
+        'INSERT INTO sync_logs (kind, target, started_at, finished_at, "rows", ok, message) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        [kind, target, now, now, rows, ok ? 1 : 0, redactErrorMessage(message)],
+      );
+    } catch (_) {
+      // 日志失败不影响主流程
+    }
+  }
+
+  /// 当前追踪/持仓标的关联到的非 BK 本地指数代码（自动估值范围）。
+  Future<Set<String>> _valuationLocalIndexCodes() async {
+    final list = await _valuationIndexes();
+    return {
+      for (final r in list)
+        if (r.code.trim().isNotEmpty && !r.code.trim().toUpperCase().startsWith('BK')) r.code.trim().toUpperCase(),
+    };
+  }
+
+  /// 自动估值（蛋卷）同步：仅 `auto_v2` 口径执行、当日节流、单指数失败继续、整体异常不抛出。
+  /// 返回非阻断提示文案（一切正常为 null）。写入 > 0 时服务内部已调用一次 `invalidateCalc`。
+  Future<String?> _syncAutoValuationIfNeeded({required bool force, bool overwriteManual = false}) async {
+    const nonBlocking = '自动估值未完全更新，已沿用已有估值与价格位置继续计算';
+    try {
+      final algo = await ValuationAlgoSetting.read(db);
+      if (algo != ValuationAlgo.autoV2) return null;
+      final codes = await _valuationLocalIndexCodes();
+      if (codes.isEmpty) return null;
+      final AutoValuationSyncResult r;
+      final override = debugAutoValuationOverride;
+      if (override != null) {
+        r = await override(codes, force: force, overwriteManual: overwriteManual);
+      } else {
+        r = await AutoValuationService(db).syncForIndices(
+          localIndexCodes: codes,
+          force: force,
+          overwriteManual: overwriteManual,
+        );
+      }
+      if (r.allFailed) return nonBlocking;
+      if (r.failed > 0 || r.failedIndices.isNotEmpty) return nonBlocking;
+      return null;
+    } catch (e) {
+      await _logSync('valuation', target: 'auto:danjuan', ok: false, message: '$e');
+      return nonBlocking;
+    }
+  }
+
+  /// 手动「立即同步估值」（数据管理页）：强制绕过节流，写入后增量重算，返回摘要文案。
+  Future<String> syncAutoValuations({bool force = true, bool overwriteManual = false}) async {
+    var out = '自动估值：未更新';
+    await _run('同步自动估值（蛋卷）…', () async {
+      final codes = await _valuationLocalIndexCodes();
+      if (codes.isEmpty) {
+        out = '没有可自动估值的关联指数：请先为追踪标的绑定对应指数';
+        return out;
+      }
+      final AutoValuationSyncResult r;
+      final override = debugAutoValuationOverride;
+      if (override != null) {
+        r = await override(codes, force: force, overwriteManual: overwriteManual);
+      } else {
+        r = await AutoValuationService(db).syncForIndices(
+          localIndexCodes: codes,
+          force: force,
+          overwriteManual: overwriteManual,
+        );
+      }
+      if (r.skipped) {
+        out = '今日已自动同步过估值（如需重拉请稍后重试或等待明日）';
+        return out;
+      }
+      out = '自动估值：写入 ${r.written} 条，跳过手工 ${r.skippedManual} 条，'
+          '失败指数 ${r.failedIndices.length} 个${r.uncovered.isEmpty ? '' : '，未覆盖 ${r.uncovered.length} 只'}';
+      if (r.written > 0) {
+        final tail = await _runJob('calc');
+        out = '$out；$tail';
+      }
+      return out;
+    });
+    return out;
+  }
+
+  /// 新添加非指数且未绑定指数的标的：后台异步评估一次自动关联，仅 high 自动落库；
+  /// medium/low/none/异常静默写脱敏日志不打扰用户。
+  Future<void> _autoLinkAfterAdd(String code) async {
+    try {
+      final row = await (db.select(db.dimInstruments)..where((t) => t.code.equals(code))).getSingleOrNull();
+      if (row == null) return;
+      if ((row.indexCode ?? '').trim().isNotEmpty) return;
+      if ((row.investType ?? '') == '指数' || (row.investWay ?? '') == '指数') return;
+      if (code.trim().toUpperCase().startsWith('BK')) return;
+      final AutoLinkEvaluation? ev;
+      final override = debugAutoLinkOverride;
+      if (override != null) {
+        ev = await override(code);
+      } else {
+        final svc = AutoIndexLinkService(db);
+        try {
+          ev = await svc.evaluateFor(code);
+        } finally {
+          svc.close();
+        }
+      }
+      if (ev == null) return;
+      if (ev.confidence != IndexLinkConfidence.high || ev.indexCode == null) {
+        await _logSync('autolink', target: code, ok: true, message: '未自动关联：${ev.reason}');
+        return;
+      }
+      final src = ev.source?.storage ?? 'auto';
+      await catalog.batchUpdateIndexLinks(
+        [IndexLinkBatchEdit(code: code, indexCode: ev.indexCode, source: src)],
+        automatic: true,
+      );
+      await _logSync('autolink', target: code, ok: true, message: '已自动关联指数 ${ev.indexCode}（$src）');
+    } catch (e) {
+      await _logSync('autolink', target: code, ok: false, message: '$e');
+    }
+  }
+
+  /// 解除手工锁定并恢复自动关联（保留当前绑定与参考比例；下次自动评估纳入）。
+  Future<void> unlockIndexLinks(List<String> codes) => _run('解除锁定并恢复自动关联…', () async {
+        if (codes.isEmpty) return '未选择任何标的';
+        final n = await catalog.unlockIndexLinks(codes);
+        return n == 0 ? '所选标的均未处于锁定状态' : '已解除 $n 只标的的手工锁定，下次自动评估会纳入它们';
+      });
 
   /// 测试估值接口连通性：保存地址/令牌后，用第一个关联指数拉取一个较短区间（UX-12）。
   Future<String> testValuationEndpoint({
@@ -813,13 +998,23 @@ class AppController extends ChangeNotifier {
           final s = await loadAutoSyncSettings();
           final r = await _checkTradesOnce(s);
           _tradesInserted = r.inserted;
+          // v1.1：计算阶段前自动同步蛋卷估值（仅 auto_v2；按日节流；失败非阻断）
+          String? valNote;
+          if (!_jobCancelRequested) {
+            _stageProgress(detail: '自动估值（蛋卷）…', fraction: 0.32);
+            valNote = await _syncAutoValuationIfNeeded(force: full);
+          }
           _closeCurrentStage();
           if (_jobCancelRequested) {
             throw const JobCancelled('已取消 · 已入库的流水保留，未重新计算');
           }
           final tail = await _runJob('syncAndCalc', full: full);
-          if (r.inserted > 0) return '${r.summary}；$tail';
-          return tail;
+          final notes = <String>[
+            if (r.inserted > 0) r.summary,
+            ?valNote,
+            tail,
+          ];
+          return notes.join('；');
         },
         stages: kSyncAndCalcStages,
         timingKey: full ? 'full' : 'syncAndCalc',
@@ -1516,6 +1711,8 @@ class AppController extends ChangeNotifier {
             final tail = rep.decisionRows == 0
                 ? '；暂未产生决策行：请到「数据管理」确认已同步交易日历 / 录入股指估值后计算'
                 : '';
+            // v1.1：新添加的非指数且未绑定指数标的，后台异步自动尝试关联（仅 high 落库，不阻塞）
+            unawaited(_autoLinkAfterAdd(s.code));
             return '已添加 ${s.code} ${s.name}：$calNote$mkt；重算写入 指标 ${rep.indicatorRows} / 阈值 ${rep.thresholdRows} / '
                 '决策 ${rep.decisionRows} 行（${(rep.elapsedMs / 1000).toStringAsFixed(1)} 秒）$tail';
           } finally {
@@ -1582,6 +1779,26 @@ class AppController extends ChangeNotifier {
           tail = await _runJob('calc');
         }
         return '已更新 ${r.changed} 只（清除 ${r.cleared} 只），跳过 ${r.skipped} 只；'
+            '已失效 L4–L6 并重算$syncNote：$tail';
+      });
+
+  /// 在线自动评估后的保存（v1.1）：`automatic: true` 语义——不碰参考比例（CKBL），写实际来源、不加手工锁。
+  Future<void> applyAutoIndexLinks(List<IndexLinkBatchEdit> edits, {bool includeUnlockedReevaluate = false}) =>
+      _run('保存自动关联的指数并重算…', () async {
+        if (edits.isEmpty) return '未勾选任何标的，未做修改。';
+        final r = await catalog.batchUpdateIndexLinks(edits, automatic: true, includeUnlockedReevaluate: includeUnlockedReevaluate);
+        if (r.changed == 0) {
+          return '所选 ${edits.length} 只的指数关联均未变化（跳过 ${r.skipped} 只），无需重算。';
+        }
+        final String tail;
+        String syncNote = '';
+        if (r.needsIndexSync) {
+          syncNote = '（新绑定 ${r.indexCodes.length} 个指数，先同步指数行情）';
+          tail = await _runJob('syncAndCalc');
+        } else {
+          tail = await _runJob('calc');
+        }
+        return '已自动关联 ${r.changed} 只，跳过 ${r.skipped} 只；'
             '已失效 L4–L6 并重算$syncNote：$tail';
       });
 

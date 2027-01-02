@@ -17,6 +17,8 @@ export 'src/indicators.dart';
 export 'src/kline_patterns.dart';
 export 'src/ledger.dart';
 export 'src/thresholds.dart';
+export 'src/valuation_algo.dart';
+export 'src/valuation_percentile.dart';
 
 /// 内核版本号（写入对拍报告便于追溯）。
 const String kCoreCalcVersion = '0.1.0-m3';

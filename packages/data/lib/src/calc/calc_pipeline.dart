@@ -14,6 +14,8 @@ import 'package:drift/drift.dart';
 import '../database.dart';
 import '../job_cancel.dart';
 import '../market/market_models.dart' show kQuoteHistoryStart;
+import '../valuation/danjuan_provider.dart' show normalizeDanjuanIndexCode;
+import '../valuation/valuation_algo_settings.dart';
 import 'grid_history.dart';
 import 'tracking_service.dart';
 
@@ -802,20 +804,72 @@ class CalcPipeline {
   Future<cc.ValuationStore> _loadValuations(Map<String, String> valNameByCode) async {
     final store = cc.ValuationStore();
     final rows = await db.select(db.factValuations).get();
-    final codesByValName = <String, List<String>>{};
+    // v1.1：估值口径（compat 恒走旧口径）+ 代理估值键解析（多个本地指数可共享同一份代理估值行）
+    final algo = mode == cc.CalcMode.compat ? cc.ValuationAlgo.legacy : await ValuationAlgoSetting.read(db);
+    final ctx = await loadValuationKeyContext(db);
+    final idxRows = await db.select(db.dimIndices).get();
+    final localNames = <String, String>{
+      for (final r in idxRows)
+        if (r.code.trim().isNotEmpty)
+          r.code.trim().toUpperCase(): ((r.name ?? '').trim().isEmpty ? r.code.trim() : r.name!.trim()),
+    };
+    final existingNames = {for (final v in rows) v.indexName};
+    final res = resolveValuationKeys(
+      rawKeyByLocalCode: {for (final e in valNameByCode.entries) e.key.trim().toUpperCase(): e.value},
+      localNameByCode: localNames,
+      proxyMap: ctx.proxyMap,
+      djNameByNormCode: ctx.djNames,
+    );
+    final effectiveValNameByCode = <String, String>{};
     for (final e in valNameByCode.entries) {
+      final c = e.key.trim().toUpperCase();
+      effectiveValNameByCode[e.key] = effectiveValuationKey(
+        c,
+        e.value,
+        ctx.proxyMap,
+        res.proxyKeyByDj,
+        existingValuationNames: existingNames,
+      );
+    }
+    final codesByValName = <String, List<String>>{};
+    for (final e in effectiveValNameByCode.entries) {
       codesByValName.putIfAbsent(e.value, () => []).add(e.key);
     }
     for (final v in rows) {
       final codes = codesByValName[v.indexName];
       if (codes == null) continue;
       for (final c in codes) {
-        // 低估比例缺失（旧库导入的 Excel 公式列无缓存值）时按原表公式由 PE/PB百分位、ROE、景气度合成。
-        final low = v.undervalueRatio ??
-            cc.computeUndervalueRatio(pePbPct: v.pePbPct, roe: v.roe, prosperity: v.prosperity);
+        final cu = c.trim().toUpperCase();
+        final pbPrimary = cc.isPbPrimaryIndex(
+          code: cu,
+          name: localNames[cu] ?? v.indexName,
+          pbFlag: ctx.djPbFlags[normalizeDanjuanIndexCode(cu)],
+          overrideCodes: ctx.pbPrimaryOverride,
+        );
+        // 统一取值（v1.1）：auto_v2 且新分位有效 → V_auto；否则回退 old lowRate ?? 旧公式。
+        final low = cc.resolveValuationLowRate(
+          mode: mode,
+          algo: algo,
+          lowRate: v.undervalueRatio,
+          pePbPct: v.pePbPct,
+          roe: v.roe,
+          prosperity: v.prosperity,
+          pePct: v.pePct,
+          pbPct: v.pbPct,
+          divPct: v.divPct,
+          pbPrimary: pbPrimary,
+        );
         store.add(
           c,
-          cc.ValuationRecord(date: v.date, lowRate: low, prosperity: v.prosperity, pePbPct: v.pePbPct),
+          cc.ValuationRecord(
+            date: v.date,
+            lowRate: low,
+            prosperity: v.prosperity,
+            pePbPct: v.pePbPct,
+            pePct: v.pePct,
+            pbPct: v.pbPct,
+            divPct: v.divPct,
+          ),
         );
       }
     }

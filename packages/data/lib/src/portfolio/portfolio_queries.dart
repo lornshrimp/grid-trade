@@ -14,11 +14,14 @@
 import 'dart:convert';
 import 'dart:math' as math;
 
-import 'package:core_calc/core_calc.dart' show computeUndervalueRatio;
+import 'package:core_calc/core_calc.dart'
+    show CalcMode, isPbPrimaryIndex, resolveValuationLowRate;
 import 'package:drift/drift.dart';
 
 import '../calc/tracking_service.dart';
 import '../database.dart';
+import '../valuation/danjuan_provider.dart' show normalizeDanjuanIndexCode;
+import '../valuation/valuation_algo_settings.dart';
 import '../ledger/trade_ledger.dart'
     show TradeLedgerQueries, TradeRowView, tradeSourceLabel, tradeSourceOf;
 import 'freshness.dart';
@@ -1320,41 +1323,69 @@ class PortfolioQueries {
   }
 
   /// 各指数最新一条估值记录的低估比例 V（`fact_valuations` 每个 `index_name` 取最新 date；
-  /// `undervalue_ratio` 为空时按 PE/PB 百分位、ROE、景气度合成，两者皆空不计入）。
-  /// 另用 `dim_indices` 的 `name → valuation_name` 补别名键（同名直接匹配优先）。
+  /// v1.1：与 CalcPipeline / 回测同一口径 `resolveValuationLowRate`（`CalcMode.v2` + 当前 algo），
+  /// 旧 manual/导入行三新分位为空时回退旧公式）。另用 `dim_indices` 的 `name → valuation_name` 补别名键。
   Future<Map<String, double>> _latestValuations() async {
     final out = <String, double>{};
     try {
       final rows = await db.customSelect(
         '''SELECT v.index_name AS name, v.undervalue_ratio AS r,
-                  v.pe_pb_pct AS pe, v.roe AS roe, v.prosperity AS p
+                  v.pe_pb_pct AS pe, v.roe AS roe, v.prosperity AS p,
+                  v.pe_pct AS pe_pct, v.pb_pct AS pb_pct, v.div_pct AS div_pct
            FROM fact_valuations v
            JOIN (SELECT index_name, MAX(date) AS d FROM fact_valuations GROUP BY index_name) m
              ON m.index_name = v.index_name AND m.d = v.date''',
         readsFrom: {db.factValuations},
       ).get();
+      if (rows.isEmpty) return out;
+      final algo = await ValuationAlgoSetting.read(db);
+      final ctx = await loadValuationKeyContext(db);
+      final aliasRows = await db.customSelect(
+        "SELECT code, name, valuation_name FROM dim_indices "
+        "WHERE name IS NOT NULL AND name <> ''",
+        readsFrom: {db.dimIndices},
+      ).get();
+      final codeByValName = <String, String>{};
+      final nameByCode = <String, String>{};
+      for (final row in aliasRows) {
+        final code = (row.data['code'] as String? ?? '').trim().toUpperCase();
+        final name = (row.data['name'] as String? ?? '').trim();
+        final vn = (row.data['valuation_name'] as String? ?? '').trim();
+        if (code.isEmpty) continue;
+        nameByCode[code] = name.isEmpty ? code : name;
+        if (name.isNotEmpty) codeByValName.putIfAbsent(name, () => code);
+        if (vn.isNotEmpty) codeByValName.putIfAbsent(vn, () => code);
+        codeByValName.putIfAbsent(code, () => code);
+      }
       for (final row in rows) {
         final name = (row.data['name'] as String?)?.trim() ?? '';
         if (name.isEmpty) continue;
         final raw = row.data['r'];
-        final v = raw is num
-            ? raw.toDouble()
-            : computeUndervalueRatio(
-                pePbPct: (row.data['pe'] as num?)?.toDouble(),
-                roe: (row.data['roe'] as num?)?.toDouble(),
-                prosperity: (row.data['p'] as num?)?.toDouble(),
-              );
+        final idxCode = codeByValName[name] ?? name.toUpperCase();
+        final pbPrimary = isPbPrimaryIndex(
+          code: idxCode,
+          name: nameByCode[idxCode] ?? name,
+          pbFlag: ctx.djPbFlags[normalizeDanjuanIndexCode(idxCode)],
+          overrideCodes: ctx.pbPrimaryOverride,
+        );
+        final v = resolveValuationLowRate(
+          mode: CalcMode.v2,
+          algo: algo,
+          lowRate: raw is num ? raw.toDouble() : null,
+          pePbPct: (row.data['pe'] as num?)?.toDouble(),
+          roe: (row.data['roe'] as num?)?.toDouble(),
+          prosperity: (row.data['p'] as num?)?.toDouble(),
+          pePct: (row.data['pe_pct'] as num?)?.toDouble(),
+          pbPct: (row.data['pb_pct'] as num?)?.toDouble(),
+          divPct: (row.data['div_pct'] as num?)?.toDouble(),
+          pbPrimary: pbPrimary,
+        );
         if (v != null) out[name] = v;
       }
-      if (out.isEmpty) return out;
-      final aliasRows = await db.customSelect(
-        "SELECT name, valuation_name FROM dim_indices "
-        "WHERE name IS NOT NULL AND name <> '' AND valuation_name IS NOT NULL AND valuation_name <> ''",
-        readsFrom: {db.dimIndices},
-      ).get();
       for (final row in aliasRows) {
-        final name = (row.data['name'] as String).trim();
-        final vn = (row.data['valuation_name'] as String).trim();
+        final name = (row.data['name'] as String?)?.trim() ?? '';
+        final vn = (row.data['valuation_name'] as String?)?.trim() ?? '';
+        if (name.isEmpty || vn.isEmpty) continue;
         if (!out.containsKey(name) && out.containsKey(vn)) out[name] = out[vn]!;
       }
     } catch (_) {

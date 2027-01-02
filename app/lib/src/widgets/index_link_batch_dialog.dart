@@ -1,5 +1,7 @@
 // 批量补齐指数关联弹窗（v0.9.1）：为追踪标的一键推荐 / 批量绑定对应指数与参考比例。
 // 纯本地名称/代码匹配（不联网）；推荐仅供参考，可逐行改选；整批一次保存，只重算一次。
+// v1.1：新增「在线自动评估」（基金 F10 跟踪标的 / 个股行业映射 / 东财板块 / 相关性兜底），
+// 默认只在用户点按钮或 [runOnlineOnOpen] 时触发；未触发前渲染与 v0.9.1 一致。
 
 import 'package:data/data.dart';
 import 'package:material_ui/material_ui.dart';
@@ -9,9 +11,12 @@ import '../format.dart';
 import 'top_toast.dart';
 
 class IndexLinkBatchDialog extends StatefulWidget {
-  const IndexLinkBatchDialog({super.key, required this.controller});
+  const IndexLinkBatchDialog({super.key, required this.controller, this.runOnlineOnOpen = false});
 
   final AppController controller;
+
+  /// 打开后自动开始一次在线自动评估（数据管理「自动关联指数」入口传 true）。
+  final bool runOnlineOnOpen;
 
   @override
   State<IndexLinkBatchDialog> createState() => _IndexLinkBatchDialogState();
@@ -29,10 +34,25 @@ class _IndexLinkBatchDialogState extends State<IndexLinkBatchDialog> {
   String? _note;
   bool _noteIsError = false;
 
+  // 在线自动评估（v1.1）
+  bool _onlineRunning = false;
+  bool _onlineEvaluated = false;
+  bool _onlineCancelFlag = false;
+  bool _reeval = false;
+  int _onlineDone = 0;
+  int _onlineTotal = 0;
+  final Map<String, AutoLinkEvaluation> _onlineEval = {};
+
   @override
   void initState() {
     super.initState();
-    _load();
+    _init();
+  }
+
+  Future<void> _init() async {
+    await _load();
+    if (!mounted) return;
+    if (widget.runOnlineOnOpen) await _runOnline();
   }
 
   @override
@@ -114,15 +134,100 @@ class _IndexLinkBatchDialogState extends State<IndexLinkBatchDialog> {
     });
   }
 
+  /// 在线自动评估（串行限速 ≥300ms，可取消；取消后已返回结果保留可查看，不写库）。
+  Future<void> _runOnline() async {
+    if (_onlineRunning) return;
+    final sugs = _sugs;
+    if (sugs == null) return;
+    final targets = <String>[
+      for (final s in sugs)
+        if (!s.bound || (_reeval && !s.linkLocked && (s.linkSource ?? '') != 'manual')) s.code,
+    ];
+    setState(() {
+      _note = null;
+      _noteIsError = false;
+      _onlineRunning = true;
+      _onlineEvaluated = true;
+      _onlineCancelFlag = false;
+      _onlineDone = 0;
+      _onlineTotal = targets.length;
+    });
+    if (targets.isEmpty) {
+      setState(() {
+        _onlineRunning = false;
+        _note = '没有需要在线评估的标的（已绑定的不在默认范围，可开启「重新评估未锁定自动关联」）';
+      });
+      return;
+    }
+    List<AutoLinkEvaluation> out;
+    try {
+      out = await widget.controller.evaluateAutoLinks(
+        targets,
+        includeAutoReevaluate: _reeval,
+        onProgress: (done, total, code) {
+          if (!mounted) return;
+          setState(() {
+            _onlineDone = done;
+            _onlineTotal = total;
+          });
+        },
+        isCancelled: () => _onlineCancelFlag,
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _onlineRunning = false;
+        _note = '在线评估失败：${fmtError(e)}';
+        _noteIsError = true;
+      });
+      return;
+    }
+    if (!mounted) return;
+    final cancelled = _onlineCancelFlag;
+    setState(() {
+      _onlineRunning = false;
+      final byCode = {for (final s in sugs) s.code: s};
+      final extra = <IndexCandidate>[];
+      for (final ev in out) {
+        _onlineEval[ev.code] = ev;
+        final code = ev.indexCode;
+        if (code != null && code.isNotEmpty && !_cands.any((x) => x.code == code) && !extra.any((x) => x.code == code)) {
+          final nm = (ev.indexName ?? '').trim();
+          extra.add(IndexCandidate(
+            code: code,
+            name: nm.isEmpty ? code : nm,
+            valuationName: nm.isEmpty ? null : nm,
+            source: ev.source?.storage ?? 'auto',
+          ));
+        }
+        final s = byCode[ev.code];
+        if (s == null) continue;
+        if (s.bound && !(_reeval && !s.linkLocked && (s.linkSource ?? '') != 'manual')) continue;
+        _picked[ev.code] = ev.indexCode;
+        // 默认只勾 high（medium/low 可手勾或下拉改选）
+        _checked[ev.code] = ev.confidence == IndexLinkConfidence.high && ev.indexCode != null && (!s.bound || _reeval);
+      }
+      if (extra.isNotEmpty) _cands = [...extra, ..._cands];
+      if (cancelled) {
+        _note = '已取消在线评估：保留已返回的 ${out.length} 只结果可查看，未写入数据库';
+        _noteIsError = false;
+      } else if (out.isEmpty) {
+        _note = '在线评估未返回结果';
+        _noteIsError = false;
+      }
+    });
+  }
+
   Future<void> _save() async {
     final sugs = _sugs;
     if (sugs == null) return;
+    final online = _onlineEvaluated;
     final edits = <IndexLinkBatchEdit>[];
     for (final s in sugs) {
       if (_checked[s.code] != true) continue;
       final rt = (_ratio[s.code]?.text ?? '').trim().replaceAll(',', '');
       double? ratio;
-      if (rt.isNotEmpty) {
+      if (!online && rt.isNotEmpty) {
         ratio = double.tryParse(rt);
         if (ratio == null || !ratio.isFinite || ratio < 0 || ratio > 10) {
           setState(() {
@@ -132,18 +237,30 @@ class _IndexLinkBatchDialogState extends State<IndexLinkBatchDialog> {
           return;
         }
       }
-      edits.add(IndexLinkBatchEdit(code: s.code, indexCode: _picked[s.code], refRatio: ratio));
+      if (online) {
+        final ev = _onlineEval[s.code];
+        final src = ev?.source?.storage ?? 'auto';
+        final idx = _picked[s.code];
+        if (idx == null || idx.isEmpty) continue;
+        edits.add(IndexLinkBatchEdit(code: s.code, indexCode: idx, source: src));
+      } else {
+        edits.add(IndexLinkBatchEdit(code: s.code, indexCode: _picked[s.code], refRatio: ratio));
+      }
     }
     if (edits.isEmpty) {
       setState(() {
-        _note = '请先勾选要保存的标的（可点「全选高置信建议」）';
+        _note = online ? '请先勾选要保存的标的（在线评估后默认勾选高置信项）' : '请先勾选要保存的标的（可点「全选高置信建议」）';
         _noteIsError = true;
       });
       return;
     }
     final c = widget.controller;
     if (c.busy) return;
-    await c.batchIndexLinks(edits);
+    if (online) {
+      await c.applyAutoIndexLinks(edits, includeUnlockedReevaluate: _reeval);
+    } else {
+      await c.batchIndexLinks(edits);
+    }
     if (!mounted) return;
     if (c.messageIsError) {
       setState(() {
@@ -246,6 +363,36 @@ class _IndexLinkBatchDialogState extends State<IndexLinkBatchDialog> {
                           TextButton(
                             onPressed: c.busy || _sugs == null ? null : _clearAll,
                             child: const Text('清空勾选'),
+                          ),
+                          OutlinedButton.icon(
+                            key: const Key('autolink-run-online'),
+                            onPressed: c.busy || _onlineRunning || _sugs == null ? null : _runOnline,
+                            icon: _onlineRunning
+                                ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
+                                : const Icon(Icons.travel_explore, size: 16),
+                            label: Text(_onlineRunning ? '在线评估中 $_onlineDone/$_onlineTotal…' : '在线自动评估'),
+                          ),
+                          if (_onlineRunning)
+                            TextButton(
+                              key: const Key('autolink-cancel'),
+                              onPressed: c.busy ? null : () => setState(() => _onlineCancelFlag = true),
+                              child: const Text('取消评估'),
+                            ),
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Switch(
+                                key: const Key('autolink-reeval-toggle'),
+                                value: _reeval,
+                                onChanged: c.busy || _onlineRunning
+                                    ? null
+                                    : (v) => setState(() {
+                                          _reeval = v;
+                                          _note = null;
+                                        }),
+                              ),
+                              const Text('重新评估未锁定自动绑定'),
+                            ],
                           ),
                           Text('已勾选 $_checkedCount 只', style: tt.bodySmall),
                         ],
@@ -375,9 +522,14 @@ class _IndexLinkBatchDialogState extends State<IndexLinkBatchDialog> {
         ),
       );
     }
-    final confLabel = s.bound
+    final ev = _onlineEvaluated ? _onlineEval[s.code] : null;
+    final conf = ev != null ? ev.confidence : s.confidence;
+    final reasonText = ev != null ? ev.reason : s.reason;
+    final srcLabel = autoLinkSourceLabel(ev != null ? ev.source?.storage : s.linkSource);
+    final showBoundChip = s.bound && !(ev != null && _reeval);
+    final confLabel = showBoundChip
         ? '已绑定'
-        : switch (s.confidence) {
+        : switch (conf) {
             IndexLinkConfidence.high => '高',
             IndexLinkConfidence.medium => '中',
             IndexLinkConfidence.low => '低',
@@ -385,13 +537,13 @@ class _IndexLinkBatchDialogState extends State<IndexLinkBatchDialog> {
           };
     final Color bg;
     final Color fg;
-    if (s.bound || s.confidence == IndexLinkConfidence.medium) {
+    if (showBoundChip || conf == IndexLinkConfidence.medium) {
       bg = cs.primaryContainer;
       fg = cs.onPrimaryContainer;
-    } else if (s.confidence == IndexLinkConfidence.high) {
+    } else if (conf == IndexLinkConfidence.high) {
       bg = cs.primary;
       fg = cs.onPrimary;
-    } else if (s.confidence == IndexLinkConfidence.low) {
+    } else if (conf == IndexLinkConfidence.low) {
       bg = cs.tertiaryContainer;
       fg = cs.onTertiaryContainer;
     } else {
@@ -438,11 +590,27 @@ class _IndexLinkBatchDialogState extends State<IndexLinkBatchDialog> {
                       ),
                     if (s.heldWeight != null)
                       Text('${(s.heldWeight! * 100).toStringAsFixed(1)}%', style: tt.labelSmall),
+                    if (srcLabel.isNotEmpty)
+                      Container(
+                        key: ValueKey('batch-source-${s.code}'),
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                        decoration: BoxDecoration(color: cs.tertiaryContainer, borderRadius: BorderRadius.circular(8)),
+                        child: Text(
+                          s.linkLocked ? '$srcLabel · 已锁定' : srcLabel,
+                          style: tt.labelSmall?.copyWith(color: cs.onTertiaryContainer),
+                        ),
+                      ),
                   ],
                 ),
                 const SizedBox(height: 2),
                 Text('当前：${_bindText(s)}', style: tt.bodySmall, overflow: TextOverflow.ellipsis),
-                Text('依据：${s.reason}', style: tt.labelSmall?.copyWith(color: cs.onSurfaceVariant), overflow: TextOverflow.ellipsis),
+                if (ev != null && ev.confidence != IndexLinkConfidence.none && ev.indexCode != null && !s.bound)
+                  Text(
+                    '建议：${ev.indexCode} ${(ev.indexName ?? '').trim()}'.trim(),
+                    style: tt.bodySmall,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                Text('依据：$reasonText', style: tt.labelSmall?.copyWith(color: cs.onSurfaceVariant), overflow: TextOverflow.ellipsis),
               ],
             ),
           ),
@@ -489,6 +657,7 @@ class _IndexLinkBatchDialogState extends State<IndexLinkBatchDialog> {
               key: ValueKey('batch-ratio-${s.code}'),
               controller: _ratio[s.code],
               enabled: !widget.controller.busy,
+              readOnly: _onlineEvaluated,
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
               decoration: const InputDecoration(
                 labelText: '参考比例',
