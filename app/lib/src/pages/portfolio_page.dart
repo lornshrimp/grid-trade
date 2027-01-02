@@ -14,6 +14,7 @@ import 'package:material_ui/material_ui.dart';
 import '../app_controller.dart';
 import '../format.dart';
 import '../nav.dart';
+import '../theme/tokens.dart';
 import '../trade_colors.dart';
 import '../ui_settings.dart';
 import '../widgets/allocation_donut.dart';
@@ -1674,7 +1675,7 @@ class _KpiCard extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
       decoration: BoxDecoration(
         color: cs.surface,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(V2Radius.md),
         border: Border.all(color: cs.outlineVariant),
       ),
       child: Column(

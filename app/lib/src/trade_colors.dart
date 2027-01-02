@@ -29,6 +29,8 @@ class TradeColors {
     required this.down,
     required this.upBg,
     required this.downBg,
+    required this.upOnSoft,
+    required this.downOnSoft,
     required this.flat,
   });
 
@@ -37,6 +39,11 @@ class TradeColors {
   final Color down;
   final Color upBg;
   final Color downBg;
+
+  /// 浅底上的前景色（v1.2 design-closure Wave 4.1 / UI-01）：`up`/`down` 本体在 `upBg`/`downBg` 上
+  /// 只有 4.37 / 4.44，未过 4.5；chip 一类「浅底 + 语义字」的前景改用这两个压暗色（5.20 / 5.65）。
+  final Color upOnSoft;
+  final Color downOnSoft;
 
   /// 0 或缺失值的中性色。
   final Color flat;
@@ -47,11 +54,29 @@ class TradeColors {
   static const Color _redBg = Color(0xFFFBEEE6);
   static const Color _greenBg = Color(0xFFE9F3EC);
 
+  // v1.2 热修（DEC-047 / UI-01）：同色相压暗，只在浅底上做前景；本体 _red/_green 不动。
+  static const Color _redOnSoft = Color(0xFFA34A18);
+  static const Color _greenOnSoft = Color(0xFF276B44);
+
   static TradeColors resolve(TradeColorScheme scheme, ColorScheme cs) => switch (scheme) {
         TradeColorScheme.cn => TradeColors(
-            scheme: scheme, up: _red, down: _green, upBg: _redBg, downBg: _greenBg, flat: cs.onSurfaceVariant),
+            scheme: scheme,
+            up: _red,
+            down: _green,
+            upBg: _redBg,
+            downBg: _greenBg,
+            upOnSoft: _redOnSoft,
+            downOnSoft: _greenOnSoft,
+            flat: cs.onSurfaceVariant),
         TradeColorScheme.intl => TradeColors(
-            scheme: scheme, up: _green, down: _red, upBg: _greenBg, downBg: _redBg, flat: cs.onSurfaceVariant),
+            scheme: scheme,
+            up: _green,
+            down: _red,
+            upBg: _greenBg,
+            downBg: _redBg,
+            upOnSoft: _greenOnSoft,
+            downOnSoft: _redOnSoft,
+            flat: cs.onSurfaceVariant),
       };
 
   /// 按数值符号取色：null / 0 用中性色，避免「0 也红/绿」的误读。

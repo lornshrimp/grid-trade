@@ -8,6 +8,10 @@
 // - [TrackLoading]：整块区域加载态（居中 spinner，可选提示文案）。
 //
 // 颜色统一取 `colorScheme.primary`，轨道取 `surfaceContainerHighest`。
+//
+// 减少动效（v1.2 design-closure Wave 4.3 / UI-04）：系统开启「减少动画」
+//（`MediaQuery.disableAnimations`）时，旋转指示器改为静态圆环、不确定进度条改为
+// 20% 填充的静态条，尺寸 / 颜色 / 语义不变，只是不再有动画。
 
 import 'package:material_ui/material_ui.dart';
 
@@ -41,14 +45,17 @@ class TrackSpinner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    return SizedBox(
-      width: size.size,
-      height: size.size,
-      child: CircularProgressIndicator(
-        strokeWidth: size.stroke,
-        color: color ?? cs.primary,
-      ),
-    );
+    final fg = color ?? cs.primary;
+    // 减少动效：静态圆环（尺寸与色值与旋转指示器同源，不进入 ticker）。
+    final Widget child = (MediaQuery.maybeDisableAnimationsOf(context) ?? false)
+        ? Container(
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(color: fg, width: size.stroke),
+            ),
+          )
+        : CircularProgressIndicator(strokeWidth: size.stroke, color: fg);
+    return SizedBox(width: size.size, height: size.size, child: child);
   }
 }
 
@@ -67,11 +74,15 @@ class TrackProgress extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final fg = color ?? cs.primary;
+    final reduce = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    // 减少动效：不确定进度条没有可停的位置，用 20% 填充的静态条代替（高度 / 圆角 / 轨道不变）。
+    final v = reduce ? (value?.clamp(0.0, 1.0) ?? 0.2) : value?.clamp(0.0, 1.0);
     return LinearProgressIndicator(
-      value: value?.clamp(0.0, 1.0),
+      value: v,
       minHeight: height,
       borderRadius: BorderRadius.circular(height / 2),
-      color: color ?? cs.primary,
+      color: fg,
       backgroundColor: cs.surfaceContainerHighest,
     );
   }

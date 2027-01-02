@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../app_controller.dart';
 import '../format.dart';
+import '../theme/tokens.dart';
 import 'top_toast.dart';
 import 'loading/track_loading.dart';
 
@@ -647,7 +648,7 @@ class _IndexLinkBatchDialogState extends State<IndexLinkBatchDialog> {
               constraints: const BoxConstraints(minWidth: 40),
               alignment: Alignment.center,
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-              decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(10)),
+              decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(V2Radius.pill)),
               child: Text(confLabel, style: tt.labelSmall?.copyWith(color: fg)),
             ),
           ),

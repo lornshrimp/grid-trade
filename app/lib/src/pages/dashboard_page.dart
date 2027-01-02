@@ -11,6 +11,7 @@ import '../app_controller.dart';
 import '../decision_summary.dart';
 import '../format.dart';
 import '../nav.dart';
+import '../theme/tokens.dart';
 import '../shortcuts.dart';
 import '../trade_colors.dart';
 import '../widgets/add_tracked_dialog.dart';
@@ -606,7 +607,7 @@ class _DashboardPageState extends State<DashboardPage> {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
-      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(10)),
+      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(V2Radius.md)),
       child: Row(
         children: [
           Icon(icon, size: 20, color: fg),
@@ -1215,7 +1216,7 @@ class _DashboardPageState extends State<DashboardPage> {
                   Container(
                     width: double.infinity,
                     padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(color: cs.secondaryContainer, borderRadius: BorderRadius.circular(10)),
+                    decoration: BoxDecoration(color: cs.secondaryContainer, borderRadius: BorderRadius.circular(V2Radius.md)),
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [

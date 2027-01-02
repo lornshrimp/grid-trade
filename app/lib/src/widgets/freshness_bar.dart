@@ -11,6 +11,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../app_controller.dart';
 import '../trade_colors.dart';
+import '../theme/tokens.dart';
 import 'sync_menu_button.dart';
 import 'loading/track_loading.dart';
 
@@ -93,7 +94,7 @@ class _FreshnessBarState extends State<FreshnessBar> {
           padding: const EdgeInsets.fromLTRB(10, 6, 6, 6),
           decoration: BoxDecoration(
             color: Theme.of(context).colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: BorderRadius.circular(V2Radius.md),
           ),
           child: f == null
               ? Row(

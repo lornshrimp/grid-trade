@@ -139,7 +139,7 @@ class _ReviewPageState extends State<ReviewPage> {
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
       child: Container(
         padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
-        decoration: BoxDecoration(color: cs.secondaryContainer, borderRadius: BorderRadius.circular(10)),
+        decoration: BoxDecoration(color: cs.secondaryContainer, borderRadius: BorderRadius.circular(V2Radius.md)),
         child: Row(
           children: [
             Icon(Icons.tips_and_updates_outlined, size: 16, color: cs.onSecondaryContainer),

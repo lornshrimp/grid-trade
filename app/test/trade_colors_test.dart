@@ -232,6 +232,31 @@ void main() {
     });
   });
 
+  group('v1.2 design-closure Wave 4.1（UI-01）', () {
+    // UI-01 实测：`up` on `upSoft` 4.37、`down` on `downSoft` 4.44，均 <4.5。
+    // 修法：浅底上的前景改用 upOnSoft / downOnSoft；本体 up/down 不动。
+    test('upOnSoft / downOnSoft 在各自浅底上 ≥ 4.5:1（cn 与 intl 两方案）', () {
+      final cn = TradeColors.resolve(TradeColorScheme.cn, cs);
+      expect(cn.upOnSoft, const Color(0xFFA34A18));
+      expect(cn.downOnSoft, const Color(0xFF276B44));
+      expect(contrastRatio(cn.upOnSoft, cn.upBg), greaterThanOrEqualTo(4.5));
+      expect(contrastRatio(cn.downOnSoft, cn.downBg), greaterThanOrEqualTo(4.5));
+
+      final intl = TradeColors.resolve(TradeColorScheme.intl, cs);
+      // 方案切换时前景与浅底必须成对调换，否则「绿底赭字」会叠出低对比组合。
+      expect(intl.upOnSoft, cn.downOnSoft);
+      expect(intl.downOnSoft, cn.upOnSoft);
+      expect(contrastRatio(intl.upOnSoft, intl.upBg), greaterThanOrEqualTo(4.5));
+      expect(contrastRatio(intl.downOnSoft, intl.downBg), greaterThanOrEqualTo(4.5));
+    });
+
+    test('原色本体 + 原浅底仍然 <4.5（锁定 UI-01 的成因，防止有人改回 up/down 当 chip 字色）', () {
+      final cn = TradeColors.resolve(TradeColorScheme.cn, cs);
+      expect(contrastRatio(cn.up, cn.upBg), lessThan(4.5));
+      expect(contrastRatio(cn.down, cn.downBg), lessThan(4.5));
+    });
+  });
+
   group('数字展示规范（需求 8.5）', () {
     test('金额 2 位；带符号金额正 + 负 - 零不带号', () {
       expect(fmtMoney(1234.5), '¥1,234.50');

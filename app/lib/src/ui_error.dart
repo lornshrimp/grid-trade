@@ -15,6 +15,7 @@ import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:material_ui/material_ui.dart';
 
 import 'format.dart';
+import 'theme/tokens.dart';
 import 'widgets/top_toast.dart';
 
 typedef UiErrorAction = ({String label, VoidCallback? onPressed});
@@ -154,10 +155,10 @@ class ErrorPanel extends StatelessWidget {
     return Container(
       key: const Key('error-panel'),
       width: double.infinity,
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(V2Space.md),
       decoration: BoxDecoration(
         color: cs.errorContainer.withValues(alpha: 0.28),
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(V2Radius.md),
       ),
       child: body,
     );

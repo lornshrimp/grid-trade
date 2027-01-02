@@ -413,14 +413,14 @@ class _BriefPageState extends State<BriefPage> {
     // 买卖方向跟随涨跌配色（红涨绿跌时：买 = 红、卖 = 绿）；建底仓 / 无需动作是中性信息色。
     final trade = context.trade;
     final (Color bg, Color fg) = switch (k) {
-      ActionKind.buy => (trade.upBg, trade.up),
-      ActionKind.sell => (trade.downBg, trade.down),
+      ActionKind.buy => (trade.upBg, trade.upOnSoft),
+      ActionKind.sell => (trade.downBg, trade.downOnSoft),
       ActionKind.buildBase => (V2Colors.blue50, V2Colors.info),
       ActionKind.none => (V2Colors.surfaceAlt, V2Colors.textSecondary),
     };
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(10)),
+      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(V2Radius.pill)),
       child: Text(k.label, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: fg)),
     );
   }
