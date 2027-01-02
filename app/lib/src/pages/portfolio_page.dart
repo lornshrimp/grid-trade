@@ -1452,6 +1452,7 @@ class _SubNavDelegate extends SliverPersistentHeaderDelegate {
   Widget build(BuildContext context, double shrinkOffset, bool overlapsContent) {
     final cs = Theme.of(context).colorScheme;
     return Material(
+      key: const Key('portfolio-subnav'),
       color: cs.surface,
       elevation: overlapsContent || shrinkOffset > 0 ? 2 : 0,
       child: Container(
