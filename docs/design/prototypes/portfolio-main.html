@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>盘后网格 · 投资组合 · 主路径（降级静态稿）</title>
+<style>
+  /* 令牌来自 docs/design/v1.2-design-system.md（v1.2「安静桌面」），只用 token，无手写魔法值 */
+  :root{
+    --bg:#F6F7F9; --surface:#FFFFFF; --surfaceAlt:#EDEFF3;
+    --border:#D7E0EA; --borderStrong:#C6D0DB;
+    --text:#16181D; --textSecondary:#5B6570;
+    --primary:#4475A7; --primaryPressed:#2F5883;
+    --up:#B4541F; --upSoft:#FBEEE6;
+    --down:#2E7D4F; --downSoft:#E9F3EC;
+    --warn:#9C2B4E; --warnSoft:#F7E8E6;
+    --watch:#8A5A00; --watchSoft:#FBF1DE;
+    --good:#1F6B45; --goodSoft:#E8F3EC;
+    --info:#1565C0; --blue50:#E3F2FD;
+    --soft:idle:#EDEFF3;
+    --space1:4px; --space2:8px; --space3:12px; --space4:16px; --space5:24px; --space6:32px;
+    --r-sm:4px; --r-md:8px; --r-pill:999px;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--text);
+    font-family:'Segoe UI','Microsoft YaHei UI',sans-serif;font-size:14px;line-height:1.5;
+    font-variant-numeric:tabular-nums;}
+  .app{width:1440px;height:900px;display:flex;overflow:hidden;background:var(--bg);}
+  /* ── 侧栏 68px（壳）── */
+  .rail{width:68px;flex:none;background:var(--surface);border-right:1px solid var(--border);
+    display:flex;flex-direction:column;align-items:center;padding:8px 0;gap:0;}
+  .logo{width:28px;height:28px;border-radius:6px;background:var(--primary);color:#fff;
+    display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;margin-bottom:8px;}
+  .nav-i{position:relative;width:68px;height:56px;display:flex;flex-direction:column;align-items:center;
+    justify-content:center;gap:2px;color:var(--textSecondary);font-size:11px;line-height:1.2;}
+  .nav-i .ic{width:20px;height:20px;border-radius:4px;background:var(--surfaceAlt);display:inline-block;}
+  .nav-i.active{color:var(--primary);font-weight:600;}
+  .nav-i.active .ic{background:var(--primary);}
+  .nav-i.active::before{content:"";position:absolute;left:0;top:8px;bottom:8px;width:3px;
+    background:var(--primary);border-radius:0 2px 2px 0;}
+  .rail-bottom{margin-top:auto;display:flex;flex-direction:column;align-items:center;gap:6px;
+    color:var(--textSecondary);font-size:11px;}
+  /* ── 主区 ── */
+  .main{flex:1;display:flex;flex-direction:column;min-width:0;}
+  .pagehead{height:56px;flex:none;display:flex;align-items:center;justify-content:space-between;
+    padding:0 24px;border-bottom:1px solid var(--border);background:var(--surface);}
+  .pagehead h1{margin:0;font-size:20px;font-weight:600;line-height:1.3;}
+  .head-actions{display:flex;gap:8px;align-items:center;}
+  .btn{height:32px;padding:0 14px;border-radius:var(--r-sm);font-size:12px;font-weight:600;
+    display:inline-flex;align-items:center;gap:6px;border:1px solid transparent;cursor:default;}
+  .btn-primary{background:var(--primary);color:#fff;}
+  .btn-ghost{background:var(--surface);color:var(--text);border-color:var(--borderStrong);}
+  .content{flex:1;overflow:hidden;padding:12px 24px 16px;}
+  /* 结论条 */
+  .headline{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;
+    background:var(--surfaceAlt);border-radius:var(--r-md);padding:12px 16px;}
+  .headline p{margin:0;font-size:14px;font-weight:600;}
+  .headline small{display:block;margin-top:2px;color:var(--textSecondary);font-size:12px;line-height:1.45;}
+  .headline .go{color:var(--primary);font-size:12px;font-weight:600;white-space:nowrap;padding-top:2px;}
+  /* 4 张主数字卡 */
+  .kpis{display:flex;gap:8px;margin-top:8px;}
+  .kpi{flex:1;background:var(--surface);border:1px solid var(--border);border-radius:var(--r-md);
+    padding:8px 12px;min-width:0;}
+  .kpi .t{display:flex;justify-content:space-between;align-items:center;font-size:11px;font-weight:600;
+    letter-spacing:.2px;line-height:1.2;color:var(--textSecondary);}
+  .kpi .t .i{width:12px;height:12px;border-radius:50%;border:1px solid var(--borderStrong);display:inline-block;}
+  .kpi .v{font-size:30px;font-weight:600;line-height:1.2;margin:2px 0 0;}
+  .kpi .s{font-size:12px;color:var(--textSecondary);line-height:1.45;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .v-up{color:var(--up)} .v-down{color:var(--down)}
+  /* 下一步 */
+  .next{margin-top:8px;display:flex;align-items:center;gap:12px;background:var(--surface);
+    border:1px solid var(--border);border-radius:var(--r-md);padding:8px 12px;}
+  .next .lbl{font-size:12px;font-weight:600;color:var(--text);}
+  .next .msg{font-size:12px;color:var(--textSecondary);}
+  .next .lnk{margin-left:auto;color:var(--primary);font-size:12px;font-weight:600;}
+  .pill{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:var(--r-pill);
+    font-size:11px;font-weight:600;line-height:1.2;}
+  .pill-warn{background:var(--warnSoft);color:var(--warn);}
+  .pill-watch{background:var(--watchSoft);color:var(--watch);}
+  .pill-good{background:var(--goodSoft);color:var(--good);}
+  .pill-neutral{background:var(--surfaceAlt);color:var(--textSecondary);}
+  /* 子导航 */
+  .subnav{margin-top:12px;display:flex;gap:24px;border-bottom:1px solid var(--border);padding:0 0 0 0;}
+  .subnav span{font-size:14px;color:var(--textSecondary);padding-bottom:8px;}
+  .subnav span.on{color:var(--text);font-weight:600;border-bottom:2px solid var(--primary);}
+  .subnav .right{margin-left:auto;display:flex;gap:12px;font-size:12px;color:var(--textSecondary);}
+  /* 卡片 */
+  .card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r-md);padding:12px 16px;}
+  .card h2{margin:0 0 8px;font-size:15px;font-weight:600;line-height:1.4;display:flex;align-items:center;gap:8px;}
+  .section-title{margin:16px 0 8px;font-size:15px;font-weight:600;display:flex;align-items:center;justify-content:space-between;}
+  .section-title small{font-size:12px;font-weight:400;color:var(--textSecondary);}
+  /* 体检 */
+  .health-row{display:grid;grid-template-columns:96px 1fr 1.4fr 72px;gap:8px;align-items:center;
+    padding:6px 0;border-top:1px solid var(--border);font-size:13px;}
+  .health-row:first-of-type{border-top:none;}
+  .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:middle;}
+  .act{color:var(--primary);font-size:12px;font-weight:600;text-align:right;}
+  /* 表格 */
+  table{width:100%;border-collapse:collapse;font-size:14px;}
+  thead th{background:var(--surfaceAlt);color:var(--textSecondary);font-size:12px;font-weight:600;
+    text-align:left;padding:6px 12px;border-bottom:1px solid var(--border);}
+  thead th.num,td.num{text-align:right;}
+  tbody td{padding:6px 12px;border-bottom:1px solid var(--border);white-space:nowrap;}
+  tbody tr:last-child td{border-bottom:none;}
+  .code{color:var(--textSecondary);font-size:12px;margin-left:6px;}
+  .chip{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:var(--r-pill);font-size:11px;font-weight:600;}
+  .chip-buy{background:var(--upSoft);color:var(--up);}
+  .chip-sell{background:var(--downSoft);color:var(--down);}
+  .chip-hold{background:var(--surfaceAlt);color:var(--textSecondary);}
+  .filters{display:flex;gap:8px;align-items:center;margin:8px 0;font-size:12px;color:var(--textSecondary);}
+  .fchip{padding:2px 10px;border-radius:var(--r-pill);background:var(--surfaceAlt);font-size:12px;}
+  .fchip.on{background:var(--blue50);color:var(--info);font-weight:600;}
+  .search{margin-left:auto;width:200px;height:28px;border:1px solid var(--border);border-radius:var(--r-sm);
+    background:var(--surface);padding:0 8px;font-size:12px;color:var(--textSecondary);display:flex;align-items:center;}
+  /* 状态条 */
+  .statusbar{flex:none;height:36px;display:flex;align-items:center;gap:8px;padding:0 24px;
+    background:var(--surface);border-top:1px solid var(--border);font-size:12px;color:var(--textSecondary);}
+  .statusbar .bar{flex:1;height:3px;border-radius:2px;background:var(--surfaceAlt);overflow:hidden;}
+  .statusbar .bar i{display:block;height:3px;width:38%;background:var(--primary);}
+  .mocknote{position:absolute;right:8px;bottom:4px;font-size:11px;color:var(--textSecondary);}
+</style>
+</head>
+<body>
+<div class="app" style="position:relative">
+  <!-- 左侧 68px 侧栏：6 项不变（NavPage.count == 6） -->
+  <aside class="rail">
+    <div class="logo">网</div>
+    <div class="nav-i active"><i class="ic"></i>组合</div>
+    <div class="nav-i"><i class="ic"></i>决策</div>
+    <div class="nav-i"><i class="ic"></i>复盘</div>
+    <div class="nav-i"><i class="ic"></i>数据</div>
+    <div class="nav-i"><i class="ic"></i>参数</div>
+    <div class="nav-i"><i class="ic"></i>更多</div>
+    <div class="rail-bottom">
+      <span style="width:16px;height:16px;border-radius:4px;background:var(--surfaceAlt);display:block"></span>
+      <span>v1.2</span>
+    </div>
+  </aside>
+
+  <div class="main">
+    <!-- 页头 56：h1 20/600 + 唯一主操作 -->
+    <div class="pagehead">
+      <h1>投资组合</h1>
+      <div class="head-actions">
+        <span class="btn btn-primary">↻ 同步行情并计算</span>
+        <span class="btn btn-ghost">▾</span>
+      </div>
+    </div>
+
+    <div class="content">
+      <!-- ① 结论条（一行结论 + 口径行） -->
+      <div class="headline">
+        <div>
+          <p>浮动盈亏 +¥12,345.00（+1.23%） · 今日 +¥560.00 · 体检 9 良好 / 12 留意 / 1 预警</p>
+          <small>数据到 2027-01-02（上一持仓日 2026-12-31） · 未纳入现金与场外资产</small>
+        </div>
+        <span class="go">去健康度体检 ›</span>
+      </div>
+
+      <!-- ② 4 张主数字卡（display 30/600，tabular） -->
+      <div class="kpis">
+        <div class="kpi">
+          <div class="t"><span>持仓总市值（场内）</span><span class="i"></span></div>
+          <div class="v">¥1,234,567.89</div>
+          <div class="s">20 只 · 股票 12 · 基金 8</div>
+        </div>
+        <div class="kpi">
+          <div class="t"><span>今日盈亏</span><span class="i"></span></div>
+          <div class="v v-up">+¥560.00</div>
+          <div class="s">+0.45%</div>
+        </div>
+        <div class="kpi">
+          <div class="t"><span>浮动盈亏</span><span class="i"></span></div>
+          <div class="v v-up">+¥12,345.00</div>
+          <div class="s">收益率 +1.23%</div>
+        </div>
+        <div class="kpi">
+          <div class="t"><span>累计总收益</span><span class="i"></span></div>
+          <div class="v v-up">+¥23,456.78</div>
+          <div class="s">自 2024-03-18</div>
+        </div>
+      </div>
+
+      <!-- ③ 下一步 -->
+      <div class="next">
+        <span class="lbl">下一步</span>
+        <span class="pill pill-warn">⚠ 1 项预警待处理</span>
+        <span class="msg">2 只标的缺最新行情</span>
+        <span class="lnk">去处理 ›</span>
+      </div>
+
+      <!-- ④ 粘性子导航（adsorption 在 370px 以内） -->
+      <div class="subnav">
+        <span class="on">体检</span><span>分布</span><span>走势</span><span>今日</span><span>明细</span>
+        <span class="right"><span>▽ 更多指标</span><span>口径自检</span></span>
+      </div>
+
+      <!-- ⑤ 体检段 -->
+      <div class="section-title"><span>健康度体检</span>
+        <span style="display:flex;gap:6px">
+          <span class="pill pill-good">9 良好</span><span class="pill pill-watch">12 留意</span><span class="pill pill-warn">1 预警</span>
+        </span>
+      </div>
+      <div class="card" style="padding-bottom:4px">
+        <div class="health-row"><span>行情新鲜度</span><span><i class="dot" style="background:var(--warn)"></i>预警</span><span style="color:var(--textSecondary)">2 只标的缺最新行情</span><span class="act">修复 ›</span></div>
+        <div class="health-row"><span>持仓完整性</span><span><i class="dot" style="background:var(--good)"></i>良好</span><span style="color:var(--textSecondary)">无缺口</span><span class="act">—</span></div>
+        <div class="health-row"><span>估值覆盖</span><span><i class="dot" style="background:var(--watch)"></i>留意</span><span style="color:var(--textSecondary)">3 只无对应指数</span><span class="act">去绑定 ›</span></div>
+      </div>
+
+      <!-- ⑥ 持仓明细（数值列右对齐 + tabular） -->
+      <div class="section-title"><span>持仓明细</span><small>共 20 只 · 按市值降序</small></div>
+      <div class="filters">
+        <span class="fchip on">全部</span><span class="fchip">浮亏</span><span class="fchip">深亏 &gt;20%</span><span class="fchip">盈利</span>
+        <span class="fchip">股票</span><span class="fchip">基金</span><span class="fchip">未绑指数</span>
+        <span class="search">🔍 搜索代码 / 名称（Ctrl+F）</span>
+      </div>
+      <div class="card" style="padding:0;overflow:hidden">
+        <table>
+          <thead><tr>
+            <th>代码 / 名称</th><th class="num">数量</th><th class="num">成本价</th><th class="num">现价</th>
+            <th class="num">市值</th><th class="num">权重</th><th class="num">浮动盈亏</th><th class="num">收益率</th><th class="num">今日</th>
+          </tr></thead>
+          <tbody>
+            <tr><td><strong>示例银行</strong><span class="code">600000</span></td><td class="num">2,000</td><td class="num">¥8.20</td><td class="num">¥8.12</td><td class="num">¥16,240.00</td><td class="num">1.32%</td><td class="num" style="color:var(--down)">-¥160.00</td><td class="num" style="color:var(--down)">-0.98%</td><td class="num" style="color:var(--up)">+¥40.00</td></tr>
+            <tr><td><strong>示例科技</strong><span class="code">300001</span></td><td class="num">1,000</td><td class="num">¥21.40</td><td class="num">¥22.35</td><td class="num">¥22,350.00</td><td class="num">1.81%</td><td class="num" style="color:var(--up)">+¥950.00</td><td class="num" style="color:var(--up)">+4.44%</td><td class="num" style="color:var(--up)">+¥120.00</td></tr>
+            <tr><td><strong>示例 ETF</strong><span class="code">510300</span></td><td class="num">5,000</td><td class="num">¥4.02</td><td class="num">¥4.05</td><td class="num">¥20,250.00</td><td class="num">1.64%</td><td class="num" style="color:var(--up)">+¥150.00</td><td class="num" style="color:var(--up)">+0.75%</td><td class="num" style="color:var(--down)">-¥30.00</td></tr>
+            <tr><td><strong>示例债券 A</strong><span class="code">511010</span></td><td class="num">1,200</td><td class="num">¥99.60</td><td class="num">¥99.80</td><td class="num">¥119,760.00</td><td class="num">9.70%</td><td class="num" style="color:var(--up)">+¥240.00</td><td class="num" style="color:var(--up)">+0.20%</td><td class="num" style="color:var(--textSecondary)">0.00</td></tr>
+            <tr><td><strong>示例消费</strong><span class="code">159928</span></td><td class="num">8,000</td><td class="num">¥1.120</td><td class="num">¥1.105</td><td class="num">¥8,840.00</td><td class="num">0.72%</td><td class="num" style="color:var(--down)">-¥120.00</td><td class="num" style="color:var(--down)">-1.34%</td><td class="num" style="color:var(--down)">-¥8.00</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="mocknote">降级静态稿 · 合成示例数据 · token 来自 v1.2 设计系统</div>
+    </div>
+
+    <!-- 状态条（执行中：分段进度 + 约剩 N 秒 + 取消） -->
+    <div class="statusbar">
+      <span style="color:var(--primary);font-weight:600">↻ 正在同步行情并计算…</span>
+      <span>进度 2/4 · 约剩 45 秒</span>
+      <div class="bar"><i></i></div>
+      <span style="color:var(--primary);font-weight:600">取消</span>
+    </div>
+  </div>
+</div>
+</body>
+</html>
