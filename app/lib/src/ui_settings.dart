@@ -18,6 +18,8 @@ class UiSettings extends ChangeNotifier {
   static const String kTradeColorKey = 'ui.trade_color';
   static const String kTextScaleKey = 'ui.text_scale';
   static const String kHoldingsColumnsKey = 'ui.holdings_columns';
+  /// v1.3（DEC-048）：外观偏好 `system` / `light` / `dark`，缺失 / 坏值回落 `system`（跟随系统）。
+  static const String kThemeModeKey = 'ui.theme_mode';
 
   /// 字号三档（倍率）。
   static const List<double> kTextScales = <double>[1.0, 1.12, 1.26];
@@ -28,10 +30,12 @@ class UiSettings extends ChangeNotifier {
   TradeColorScheme _tradeColorScheme = TradeColorScheme.cn;
   double _textScale = 1.0;
   Set<String> _hiddenHoldingColumns = <String>{};
+  ThemeMode _themeMode = ThemeMode.system;
 
   TradeColorScheme get tradeColorScheme => _tradeColorScheme;
   double get textScale => _textScale;
   Set<String> get hiddenHoldingColumns => Set<String>.unmodifiable(_hiddenHoldingColumns);
+  ThemeMode get themeMode => _themeMode;
 
   /// 从 app_meta 读回偏好；任一键缺失 / 损坏只回落该项默认值。
   Future<void> load() async {
@@ -40,10 +44,12 @@ class UiSettings extends ChangeNotifier {
     String? rawColor;
     String? rawScale;
     String? rawCols;
+    String? rawTheme;
     try {
       rawColor = await read(kTradeColorKey);
       rawScale = await read(kTextScaleKey);
       rawCols = await read(kHoldingsColumnsKey);
+      rawTheme = await read(kThemeModeKey);
     } catch (_) {
       return;
     }
@@ -63,8 +69,28 @@ class UiSettings extends ChangeNotifier {
       _hiddenHoldingColumns = hidden;
       changed = true;
     }
+    final mode = parseThemeMode(rawTheme);
+    if (mode != _themeMode) {
+      _themeMode = mode;
+      changed = true;
+    }
     if (changed) notifyListeners();
   }
+
+  /// 写外观偏好（`system` / `light` / `dark`）；值没变不写。
+  Future<void> setThemeMode(ThemeMode mode) async {
+    if (mode == _themeMode) return;
+    _themeMode = mode;
+    notifyListeners();
+    await _persist(kThemeModeKey, mode.name);
+  }
+
+  /// 外观三档的中文名（toast 用）。
+  static String themeModeLabel(ThemeMode mode) => switch (mode) {
+        ThemeMode.system => '跟随系统',
+        ThemeMode.light => '浅色',
+        ThemeMode.dark => '深色',
+      };
 
   Future<void> setTradeColorScheme(TradeColorScheme scheme) async {
     if (scheme == _tradeColorScheme) return;
@@ -105,6 +131,18 @@ class UiSettings extends ChangeNotifier {
       if (s.name == raw) return s;
     }
     return TradeColorScheme.cn;
+  }
+
+  /// 解析外观键：`light` / `dark` 映射对应值，其余（缺失 / 坏值）一律 [ThemeMode.system]。
+  static ThemeMode parseThemeMode(String? raw) {
+    switch ((raw ?? '').trim()) {
+      case 'light':
+        return ThemeMode.light;
+      case 'dark':
+        return ThemeMode.dark;
+      default:
+        return ThemeMode.system;
+    }
   }
 
   /// 解析字号倍率：只接受三档之一，其余（缺失 / 数字坏值 / 超范围）→ 1.0。
@@ -172,7 +210,8 @@ class _UiInherited extends InheritedWidget {
   bool updateShouldNotify(_UiInherited oldWidget) =>
       oldWidget.settings != settings ||
       oldWidget.tradeColors.scheme != tradeColors.scheme ||
-      oldWidget.tradeColors.flat != tradeColors.flat;
+      oldWidget.tradeColors.flat != tradeColors.flat ||
+      oldWidget.settings.themeMode != settings.themeMode;
 }
 
 extension UiContext on BuildContext {

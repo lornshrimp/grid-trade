@@ -72,7 +72,7 @@ class RecentJobsCard extends StatelessWidget {
         : (ok ? Icons.check_circle_outline : Icons.error_outline);
     final color = r.cancelled
         ? cs.outline
-        : (ok ? StatusColors.goodFg : StatusColors.warnFg);
+        : (ok ? context.statusColors.goodFg : context.statusColors.warnFg);
     final added = r.tradesInserted > 0 ? ' · 新增流水 ${r.tradesInserted} 笔' : '';
     final status = r.cancelled ? '已取消' : (ok ? '成功' : '失败');
     // 窄窗（<520）一行放不下五个定宽格子：拆成两行 —— 时间 / 动作 / 结果，再用一行放耗时与摘要。

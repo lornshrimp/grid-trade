@@ -77,7 +77,14 @@ class _DatabaseBootstrapAppState extends State<DatabaseBootstrapApp> {
       await db.close();
       rethrow;
     }
-    return (controller: AppController(db, dbPath: path, dbKey: key), dbPath: path);
+    final controller = AppController(db, dbPath: path, dbKey: key);
+    // v1.3 需求 2.3：首帧前读回 ui.theme_mode，首帧即为用户偏好（不出现先浅色再跳暗色）。
+    try {
+      await controller.ui.load();
+    } catch (_) {
+      // 读偏好失败不阻断启动：ui 保持默认（跟随系统）。
+    }
+    return (controller: controller, dbPath: path);
   }
 
   void _retry() {
@@ -100,6 +107,8 @@ class _DatabaseBootstrapAppState extends State<DatabaseBootstrapApp> {
             title: kAppName,
             debugShowCheckedModeBanner: false,
             theme: appTheme(),
+            darkTheme: appTheme(brightness: Brightness.dark),
+            themeMode: ThemeMode.system,
             home: Scaffold(
               body: Builder(
                 builder: (context) => Center(
@@ -131,6 +140,8 @@ class _DatabaseBootstrapAppState extends State<DatabaseBootstrapApp> {
           title: kAppName,
           debugShowCheckedModeBanner: false,
           theme: appTheme(),
+          darkTheme: appTheme(brightness: Brightness.dark),
+          themeMode: ThemeMode.system,
           home: Builder(
             builder: (context) => Scaffold(
               body: Center(
@@ -175,19 +186,27 @@ class _GridTradeAppState extends State<GridTradeApp> {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: kAppName,
-      debugShowCheckedModeBanner: false,
-      theme: appTheme(),
-      // v1.0：界面偏好（涨跌配色 / 字号）通过 UiScope 向下提供；主题本身不重建。
-      builder: (context, child) => UiScope(
-        settings: widget.controller.ui,
-        child: child ?? const SizedBox.shrink(),
-      ),
-      home: _RootGate(
-        controller: widget.controller,
-        dbPath: widget.dbPath,
-        onboardingOverride: widget.onboardingOverride,
+    final ui = widget.controller.ui;
+    // v1.3（DEC-048）：外观偏好变化时 MaterialApp 重建 → themeMode / darkTheme 即时生效；
+    // 首帧用 ui.themeMode（_open 已在 runApp 之前 load 完 ui.theme_mode），不出现「先浅后暗」的闪烁。
+    return ListenableBuilder(
+      listenable: ui,
+      builder: (context, _) => MaterialApp(
+        title: kAppName,
+        debugShowCheckedModeBanner: false,
+        theme: appTheme(),
+        darkTheme: appTheme(brightness: Brightness.dark),
+        themeMode: ui.themeMode,
+        // v1.0：界面偏好（涨跌配色 / 字号）通过 UiScope 向下提供。
+        builder: (context, child) => UiScope(
+          settings: ui,
+          child: child ?? const SizedBox.shrink(),
+        ),
+        home: _RootGate(
+          controller: widget.controller,
+          dbPath: widget.dbPath,
+          onboardingOverride: widget.onboardingOverride,
+        ),
       ),
     );
   }
@@ -399,6 +418,7 @@ class _AppShellState extends State<AppShell> {
   }
 
   Widget _buildShell(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
     return LayoutBuilder(
       builder: (context, constraints) {
         final wide = constraints.maxWidth >= 1000;
@@ -411,15 +431,15 @@ class _AppShellState extends State<AppShell> {
                 // 仍是 NavigationRail，6 项顺序与快捷键不变。
                 Container(
                   width: 68,
-                  decoration: const BoxDecoration(
-                    color: V2Colors.surface,
-                    border: Border(right: BorderSide(color: V2Colors.border)),
+                  decoration: BoxDecoration(
+                    color: cs.surface,
+                    border: Border(right: BorderSide(color: cs.outline)),
                   ),
                   child: Column(
                     children: [
-                      const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 12),
-                        child: Icon(Icons.grid_on, size: 28, color: V2Colors.primary),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        child: Icon(Icons.grid_on, size: 28, color: cs.primary),
                       ),
                       Expanded(
                         // 选中项左侧 3px 主色指示条：用选中图标的 key 定位，随窗口缩放/项数自动同步。
@@ -429,7 +449,7 @@ class _AppShellState extends State<AppShell> {
                             Positioned.fill(
                               child: NavigationRail(
                                 key: const Key('app-rail'),
-                                backgroundColor: V2Colors.surface,
+                                backgroundColor: cs.surface,
                                 selectedIndex: _index,
                                 onDestinationSelected: (i) => setState(() => _index = i),
                                 // 6 个入口：窗口不够高时只给选中项显示文字，避免标签被挤成两行/溢出。
@@ -438,22 +458,22 @@ class _AppShellState extends State<AppShell> {
                                     : NavigationRailLabelType.selected,
                                 minWidth: 68,
                                 minExtendedWidth: 68,
-                                selectedIconTheme: const IconThemeData(size: 20, color: V2Colors.primary),
+                                selectedIconTheme: IconThemeData(size: 20, color: cs.primary),
                                 unselectedIconTheme:
-                                    const IconThemeData(size: 20, color: V2Colors.textSecondary),
-                                selectedLabelTextStyle: const TextStyle(
+                                    IconThemeData(size: 20, color: cs.onSurfaceVariant),
+                                selectedLabelTextStyle: TextStyle(
                                   fontSize: V2Type.label,
                                   fontWeight: FontWeight.w600,
-                                  color: V2Colors.primary,
+                                  color: cs.primary,
                                   fontFamilyFallback: kV2FontFallback,
                                 ),
-                                unselectedLabelTextStyle: const TextStyle(
+                                unselectedLabelTextStyle: TextStyle(
                                   fontSize: V2Type.label,
                                   fontWeight: FontWeight.w600,
-                                  color: V2Colors.textSecondary,
+                                  color: cs.onSurfaceVariant,
                                   fontFamilyFallback: kV2FontFallback,
                                 ),
-                                indicatorColor: V2Colors.primary.withValues(alpha: 0.10),
+                                indicatorColor: cs.primary.withValues(alpha: 0.10),
                                 indicatorShape: const RoundedRectangleBorder(
                                   borderRadius: BorderRadius.all(Radius.circular(V2Radius.sm)),
                                 ),
@@ -476,7 +496,9 @@ class _AppShellState extends State<AppShell> {
                               bottom: 0,
                               width: 68,
                               child: IgnorePointer(
-                                child: CustomPaint(painter: _RailBarPainter(_railKey, _railStackKey)),
+                                child: CustomPaint(
+                                  painter: _RailBarPainter(_railKey, _railStackKey, cs.primary),
+                                ),
                               ),
                             ),
                           ],
@@ -489,13 +511,13 @@ class _AppShellState extends State<AppShell> {
                           children: [
                             Tooltip(
                               message: widget.dbPath ?? '',
-                              child: const Icon(Icons.storage, size: 18, color: V2Colors.textSecondary),
+                              child: Icon(Icons.storage, size: 18, color: cs.onSurfaceVariant),
                             ),
                             IconButton(
                               tooltip: '关于 $kAppName',
                               iconSize: 18,
                               visualDensity: VisualDensity.compact,
-                              icon: const Icon(Icons.info_outline, color: V2Colors.textSecondary),
+                              icon: Icon(Icons.info_outline, color: cs.onSurfaceVariant),
                               onPressed: () => Navigator.of(context).push(
                                 MaterialPageRoute<void>(builder: (_) => AboutPage(dbPath: widget.dbPath)),
                               ),
@@ -504,7 +526,7 @@ class _AppShellState extends State<AppShell> {
                                 style: Theme.of(context)
                                     .textTheme
                                     .labelSmall
-                                    ?.copyWith(color: V2Colors.textSecondary)),
+                                    ?.copyWith(color: cs.onSurfaceVariant)),
                           ],
                         ),
                       ),
@@ -548,10 +570,13 @@ class _AppShellState extends State<AppShell> {
 /// 侧栏选中项左侧 3px 主色指示条（v1.2 4.1）。
 /// 位置由「选中图标」相对侧栏 Stack 的坐标决定；找不到时静默不画，不影响导航。
 class _RailBarPainter extends CustomPainter {
-  _RailBarPainter(this.iconKey, this.stackKey);
+  _RailBarPainter(this.iconKey, this.stackKey, this.color);
 
   final GlobalKey iconKey;
   final GlobalKey stackKey;
+
+  /// v1.3：选中指示条颜色来自当前主题 `cs.primary`（暗色下取暗色主色）。
+  final Color color;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -566,7 +591,7 @@ class _RailBarPainter extends CustomPainter {
     canvas.drawRRect(
       RRect.fromRectAndCorners(rect,
           topRight: const Radius.circular(2), bottomRight: const Radius.circular(2)),
-      Paint()..color = V2Colors.primary,
+      Paint()..color = color,
     );
   }
 

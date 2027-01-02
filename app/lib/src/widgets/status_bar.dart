@@ -170,7 +170,7 @@ class _AppStatusBarState extends State<AppStatusBar> {
     Color color;
     if (done) {
       text = '✓ ${s.name}';
-      color = StatusColors.goodFg;
+      color = context.statusColors.goodFg;
     } else if (cur) {
       final frac = c.busyStageTotal > 0 ? ' ${c.busyStageDone}/${c.busyStageTotal}' : '';
       text = '${s.name}$frac';

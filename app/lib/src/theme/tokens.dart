@@ -66,6 +66,46 @@ abstract final class V2Colors {
   static const Color goodSoft = Color(0xFFE8F3EC);
 }
 
+/// 暗色语义 token（v1.3，design §2.1）：与 [V2Colors] 同名键一一对应，只放暗色值；浅色常量不动。
+/// 对比度见 docs/design/DARK_MODE.md（全部文字 / 控件对 ≥4.5，soft 底用 [surfaceAlt]）。
+abstract final class V2DarkColors {
+  // ── 语义：面 ─────────────────────────────────────────────────────────────
+  static const Color bg = Color(0xFF12151B);
+  static const Color surface = Color(0xFF1A1F27);
+  static const Color surfaceAlt = Color(0xFF222935);
+  static const Color border = Color(0xFF2A323D);
+  static const Color borderStrong = Color(0xFF3A4450);
+
+  // ── 语义：文字 ───────────────────────────────────────────────────────────
+  static const Color text = Color(0xFFE6EAF0);
+  static const Color textSecondary = Color(0xFF9AA6B4);
+  static const Color onPrimary = Color(0xFF0B1A26);
+
+  // ── 语义：交互 ───────────────────────────────────────────────────────────
+  static const Color primary = Color(0xFF5AA2D6);
+
+  // ── 语义：涨跌（cn 默认值；intl 由 TradeColors 对调）────────────────────
+  static const Color up = Color(0xFFF2645A);
+  static const Color down = Color(0xFF43B37C);
+  static const Color upOnSoft = Color(0xFFF7B39A);
+  static const Color downOnSoft = Color(0xFF8FE0B4);
+  static const Color flat = textSecondary;
+
+  // ── 语义：状态（soft 底统一用 surfaceAlt）────────────────────────────────
+  static const Color warn = Color(0xFFF08A9E);
+  static const Color watch = Color(0xFFE0B44A);
+  static const Color good = Color(0xFF6FD39A);
+  static const Color info = Color(0xFF7FB3F0);
+  /// 暗色信息浅底（实测 info on it = 5.39、text on it = 9.76，≥4.5）。
+  static const Color blue50 = Color(0xFF1E3A52);
+
+  // ── 语义：容器（ColorScheme 用）──────────────────────────────────────────
+  static const Color errorContainer = Color(0xFF4A2530);
+  static const Color onErrorContainer = Color(0xFFFFDAD6);
+  static const Color secondaryContainer = Color(0xFF2A3C4E);
+  static const Color onSecondaryContainer = Color(0xFFD6E4F2);
+}
+
 /// 间距基线 4/8：只允许 6 档（现状 10 档）。
 abstract final class V2Space {
   static const double xs = 4;

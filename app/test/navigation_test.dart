@@ -166,6 +166,7 @@ void main() {
     }
     expect(find.byKey(const Key('text-scale-toggle')), findsOneWidget);
     expect(find.byKey(const Key('more-trade-color-toggle')), findsOneWidget);
+    expect(find.byKey(const Key('theme-mode-toggle')), findsOneWidget); // v1.3 外观三档
     expect(find.byKey(const Key('more-open-datadir')), findsOneWidget);
   });
 }

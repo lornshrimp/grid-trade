@@ -151,16 +151,23 @@ class ErrorPanel extends StatelessWidget {
         ),
       ],
     );
-    if (compact) return body;
-    return Container(
-      key: const Key('error-panel'),
-      width: double.infinity,
-      padding: const EdgeInsets.all(V2Space.md),
-      decoration: BoxDecoration(
-        color: cs.errorContainer.withValues(alpha: 0.28),
-        borderRadius: BorderRadius.circular(V2Radius.md),
+    // v1.3 UI-07（需求 5.1）：错误出现时让读屏主动播报；compact 与普通分支都包，Key 仍在 Container 上。
+    if (compact) {
+      return Semantics(liveRegion: true, container: true, child: body);
+    }
+    return Semantics(
+      liveRegion: true,
+      container: true,
+      child: Container(
+        key: const Key('error-panel'),
+        width: double.infinity,
+        padding: const EdgeInsets.all(V2Space.md),
+        decoration: BoxDecoration(
+          color: cs.errorContainer.withValues(alpha: 0.28),
+          borderRadius: BorderRadius.circular(V2Radius.md),
+        ),
+        child: body,
       ),
-      child: body,
     );
   }
 }

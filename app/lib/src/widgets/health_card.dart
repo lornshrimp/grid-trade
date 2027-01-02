@@ -161,11 +161,12 @@ class _HealthCardState extends State<HealthCard> {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final tt = Theme.of(context).textTheme;
+    final sc = context.statusColors;
     final r = _report;
     final level = r?.worst ?? HealthLevel.ok;
     final (Color bg, Color fg, IconData icon) = switch (level) {
       HealthLevel.ok => (cs.secondaryContainer, cs.onSecondaryContainer, Icons.verified_outlined),
-      HealthLevel.warn => (StatusColors.watchBg, StatusColors.watchFg, Icons.warning_amber_rounded),
+      HealthLevel.warn => (sc.watchBg, sc.watchFg, Icons.warning_amber_rounded),
       HealthLevel.error => (cs.errorContainer, cs.onErrorContainer, Icons.error_outline),
     };
     final summary = _error != null
@@ -273,7 +274,7 @@ class _HealthCardState extends State<HealthCard> {
                   Icon(
                     l.ok ? Icons.check_circle_outline : Icons.error_outline,
                     size: 14,
-                    color: l.ok ? StatusColors.goodFg : cs.error,
+                    color: l.ok ? context.statusColors.goodFg : cs.error,
                   ),
                   const SizedBox(width: 6),
                   Expanded(
@@ -294,9 +295,10 @@ class _HealthCardState extends State<HealthCard> {
   Widget _itemRow(BuildContext context, HealthItem i) {
     final cs = Theme.of(context).colorScheme;
     final tt = Theme.of(context).textTheme;
+    final sc = context.statusColors;
     final (IconData icon, Color color) = switch (i.level) {
-      HealthLevel.ok => (Icons.check_circle_outline, StatusColors.goodFg),
-      HealthLevel.warn => (Icons.warning_amber_rounded, StatusColors.watchFg),
+      HealthLevel.ok => (Icons.check_circle_outline, sc.goodFg),
+      HealthLevel.warn => (Icons.warning_amber_rounded, sc.watchFg),
       HealthLevel.error => (Icons.error_outline, cs.error),
     };
     return Padding(

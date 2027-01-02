@@ -59,4 +59,17 @@ void main() {
     await tester.tap(find.text('重试'));
     expect(retried, 1);
   });
+
+  testWidgets('UI-07：ErrorPanel 外层是 liveRegion（读屏主动播报）；compact 分支同）', (tester) async {
+    final handle = tester.ensureSemantics();
+    await tester.pumpWidget(_host(ErrorPanel(error: StateError('x'))));
+    final node = tester.getSemantics(find.byKey(const Key('error-panel')));
+    expect(node.flagsCollection.isLiveRegion, isTrue);
+    // compact 分支：无 Key 的外框，但语义树里仍有 liveRegion 节点。
+    await tester.pumpWidget(_host(ErrorPanel(error: StateError('x'), compact: true)));
+    expect(find.bySemanticsLabel(RegExp('操作没有完成')), findsWidgets);
+    final live = find.byWidgetPredicate((w) => w is Semantics && w.properties.liveRegion == true);
+    expect(live, findsOneWidget);
+    handle.dispose();
+  });
 }

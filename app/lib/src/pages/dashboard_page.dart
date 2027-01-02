@@ -589,15 +589,15 @@ class _DashboardPageState extends State<DashboardPage> {
           h.topIssue?.message ?? '请到「数据管理 → 数据体检」查看原因',
         ),
       HealthLevel.warn => (
-          StatusColors.watchBg,
-          StatusColors.watchFg,
+          context.statusColors.watchBg,
+          context.statusColors.watchFg,
           Icons.warning_amber_outlined,
           '数据不是最新的（${h.issues.length} 项待处理）',
           h.topIssue?.message ?? '',
         ),
       HealthLevel.ok => (
-          StatusColors.goodBg,
-          StatusColors.goodFg,
+          context.statusColors.goodBg,
+          context.statusColors.goodFg,
           Icons.verified_outlined,
           '数据可用',
           '${quote?.message ?? ''}，下表决策基于 ${data.date} 收盘数据',
@@ -1062,7 +1062,7 @@ class _DashboardPageState extends State<DashboardPage> {
   Widget _tags(FactDecisionDailyData dec) {
     final cs = Theme.of(context).colorScheme;
     final items = <(String, Color, Color, String)>[
-      if (dec.adjustFlag) ('需调整', StatusColors.watchBg, StatusColors.watchFg, '与最近一个已采纳的历史网格相比，每涨 / 每跌 / 买入量 / 卖出量有变化（或还没采纳过任何网格）'),
+      if (dec.adjustFlag) ('需调整', context.statusColors.watchBg, context.statusColors.watchFg, '与最近一个已采纳的历史网格相比，每涨 / 每跌 / 买入量 / 卖出量有变化（或还没采纳过任何网格）'),
       if (dec.buildBaseFlag) ('建底仓', cs.primaryContainer, cs.onPrimaryContainer, '建底仓条件满足：见下方「建底仓三档（低 / 中 / 高）」表'),
     ];
     if (items.isEmpty) {

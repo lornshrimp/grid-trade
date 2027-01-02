@@ -5,7 +5,6 @@
 
 import 'package:material_ui/material_ui.dart';
 
-import '../theme/tokens.dart';
 import '../trade_colors.dart';
 
 /// 语义档位（与体检良好 / 留意 / 预警 / 中性 对应）。
@@ -26,11 +25,12 @@ class StatPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tt = Theme.of(context).textTheme;
+    final sc = context.statusColors;
     final (Color bg, Color fg) = switch (tone) {
-      StatTone.good => (StatusColors.goodBg, StatusColors.goodFg),
-      StatTone.watch => (StatusColors.watchBg, StatusColors.watchFg),
-      StatTone.warn => (StatusColors.warnBg, StatusColors.warnFg),
-      StatTone.info => (V2Colors.blue50, V2Colors.info),
+      StatTone.good => (sc.goodBg, sc.goodFg),
+      StatTone.watch => (sc.watchBg, sc.watchFg),
+      StatTone.warn => (sc.warnBg, sc.warnFg),
+      StatTone.info => (sc.infoBg, sc.infoFg),
       StatTone.neutral => (Theme.of(context).colorScheme.surfaceContainerHigh,
           Theme.of(context).colorScheme.onSurfaceVariant),
     };

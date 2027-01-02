@@ -5,6 +5,7 @@
 // 但功能一个没少（卡片 push 原页面），并且把「设置」从「关于页里翻」提到一级可见。
 // v1.0.3：「建议版本」改名为「历史网格」（采纳动作已挪到「决策 → 明细 → 采纳当前网格」，这里只看历史）。
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
@@ -86,6 +87,8 @@ class _MorePageState extends State<MorePage> {
           Text('设置', style: tt.titleMedium),
           const SizedBox(height: 8),
           if (ui != null) ...[
+            _themeModeCard(context, ui),
+            const SizedBox(height: V2Space.md),
             _textScaleCard(context, ui),
             const SizedBox(height: V2Space.md),
             _tradeColorCard(context, ui),
@@ -115,6 +118,46 @@ class _MorePageState extends State<MorePage> {
         subtitle: Text(subtitle, style: tt.bodySmall),
         trailing: const Icon(Icons.chevron_right, size: 20),
         onTap: onTap,
+      ),
+    );
+  }
+
+  /// 外观（v1.3 需求 2.2）：三档 —— 跟随系统（默认）/ 浅色 / 深色；Key `theme-mode-toggle`，切换即时生效并 toast。
+  Widget _themeModeCard(BuildContext context, UiSettings ui) {
+    final tt = Theme.of(context).textTheme;
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(V2Space.lg, V2Space.md, V2Space.lg, V2Space.md),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('外观', style: tt.titleMedium),
+            const SizedBox(height: 2),
+            Text('默认跟随系统；选浅色 / 深色后本机记住，下次启动仍然生效。', style: tt.bodySmall),
+            const SizedBox(height: 8),
+            SegmentedButton<ThemeMode>(
+              key: const Key('theme-mode-toggle'),
+              segments: const [
+                ButtonSegment<ThemeMode>(value: ThemeMode.system, label: Text('跟随系统')),
+                ButtonSegment<ThemeMode>(value: ThemeMode.light, label: Text('浅色')),
+                ButtonSegment<ThemeMode>(value: ThemeMode.dark, label: Text('深色')),
+              ],
+              selected: {ui.themeMode},
+              showSelectedIcon: false,
+              onSelectionChanged: (v) async {
+                final mode = v.first;
+                final changed = mode != ui.themeMode;
+                if (!changed) return;
+                // setThemeMode 同步部分先 notifyListeners（主题即时生效），持久化是尽力而为；
+                // 不 await 持久化，避免在异步缺口后再用 State.context。
+                unawaited(ui.setThemeMode(mode));
+                setState(() {});
+                showTopToast(context, '外观已切换为${UiSettings.themeModeLabel(mode)}');
+              },
+            ),
+          ],
+        ),
       ),
     );
   }

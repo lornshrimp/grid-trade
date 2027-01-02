@@ -200,9 +200,10 @@ class _BriefPageState extends State<BriefPage> {
 
   Widget _healthBanner(BuildContext context, HealthReport r) {
     final cs = Theme.of(context).colorScheme;
+    final sc = context.statusColors;
     final err = r.hasError;
-    final bg = err ? cs.errorContainer : StatusColors.watchBg;
-    final fg = err ? cs.onErrorContainer : StatusColors.watchFg;
+    final bg = err ? cs.errorContainer : sc.watchBg;
+    final fg = err ? cs.onErrorContainer : sc.watchFg;
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Material(
@@ -276,7 +277,7 @@ class _BriefPageState extends State<BriefPage> {
         if (s.date != null && s.coveredDecisions < s.totalTracked)
           Text(
             '⚠ 部分标的当日无决策，清单可能不全',
-            style: tt.bodySmall?.copyWith(color: StatusColors.watchFg),
+            style: tt.bodySmall?.copyWith(color: context.statusColors.watchFg),
           ),
         Tooltip(
           message: '导出当前简报的动作清单（与界面一致）',
@@ -412,11 +413,12 @@ class _BriefPageState extends State<BriefPage> {
   Widget _kindChip(BuildContext context, ActionKind k) {
     // 买卖方向跟随涨跌配色（红涨绿跌时：买 = 红、卖 = 绿）；建底仓 / 无需动作是中性信息色。
     final trade = context.trade;
+    final cs = Theme.of(context).colorScheme;
     final (Color bg, Color fg) = switch (k) {
       ActionKind.buy => (trade.upBg, trade.upOnSoft),
       ActionKind.sell => (trade.downBg, trade.downOnSoft),
-      ActionKind.buildBase => (V2Colors.blue50, V2Colors.info),
-      ActionKind.none => (V2Colors.surfaceAlt, V2Colors.textSecondary),
+      ActionKind.buildBase => (context.statusColors.infoBg, context.statusColors.infoFg),
+      ActionKind.none => (cs.surfaceContainerHighest, cs.onSurfaceVariant),
     };
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),

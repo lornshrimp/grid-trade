@@ -137,9 +137,10 @@ class _FreshnessBarState extends State<FreshnessBar> {
 
   Widget _cell(BuildContext context, FreshnessItem item) {
     final tt = Theme.of(context).textTheme;
+    final sc = context.statusColors;
     final (Color bg, Color fg, IconData icon) = switch (item.status) {
-      FreshnessStatus.fresh => (StatusColors.goodBg, StatusColors.goodFg, Icons.check_circle_outline),
-      FreshnessStatus.stale => (StatusColors.watchBg, StatusColors.watchFg, Icons.warning_amber_rounded),
+      FreshnessStatus.fresh => (sc.goodBg, sc.goodFg, Icons.check_circle_outline),
+      FreshnessStatus.stale => (sc.watchBg, sc.watchFg, Icons.warning_amber_rounded),
       FreshnessStatus.missing => (
           Theme.of(context).colorScheme.surfaceContainerHigh,
           Theme.of(context).colorScheme.onSurfaceVariant,

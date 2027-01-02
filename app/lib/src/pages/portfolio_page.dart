@@ -723,9 +723,10 @@ class _PortfolioPageState extends State<PortfolioPage> {
   Widget _checkRow(BuildContext context, PortfolioCheck check) {
     final tt = Theme.of(context).textTheme;
     final cs = Theme.of(context).colorScheme;
+    final sc = context.statusColors;
     final (Color bg, Color fg) = switch (check.level) {
-      PortfolioLevel.good => (StatusColors.goodBg, StatusColors.goodFg),
-      PortfolioLevel.watch => (StatusColors.watchBg, StatusColors.watchFg),
+      PortfolioLevel.good => (sc.goodBg, sc.goodFg),
+      PortfolioLevel.watch => (sc.watchBg, sc.watchFg),
       PortfolioLevel.alert => (cs.errorContainer, cs.onErrorContainer),
       PortfolioLevel.missing => (cs.surfaceContainerHighest, cs.onSurfaceVariant),
       PortfolioLevel.info => (cs.secondaryContainer, cs.onSecondaryContainer),
@@ -1548,7 +1549,7 @@ class _PnlAuditDialog extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     final a = audit;
     final (Color statusColor, String conclusion) = switch (a.conclusion) {
-      PnlAuditConclusion.consistent => (StatusColors.goodFg, '两条路径差额 ≤ ¥1，口径一致'),
+      PnlAuditConclusion.consistent => (context.statusColors.goodFg, '两条路径差额 ≤ ¥1，口径一致'),
       PnlAuditConclusion.differs => (
           cs.error,
           '两条路径相差 ${formatPnlAuditMoney(a.diff ?? 0)}，原因见下',
