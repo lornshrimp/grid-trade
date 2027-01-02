@@ -41,10 +41,11 @@ class TradeColors {
   /// 0 或缺失值的中性色。
   final Color flat;
 
-  static const Color _red = Color(0xFFC62828);
-  static const Color _green = Color(0xFF1B5E20);
-  static const Color _redBg = Color(0xFFFDECEA);
-  static const Color _greenBg = Color(0xFFE8F5E9);
+  // v1.2（DEC-040）：赭石 / 苔绿——与「预警」的绛紫红（#A63A2B）色相分离。
+  static const Color _red = Color(0xFFB4541F);
+  static const Color _green = Color(0xFF2E7D4F);
+  static const Color _redBg = Color(0xFFFBEEE6);
+  static const Color _greenBg = Color(0xFFE9F3EC);
 
   static TradeColors resolve(TradeColorScheme scheme, ColorScheme cs) => switch (scheme) {
         TradeColorScheme.cn => TradeColors(
@@ -63,17 +64,17 @@ class TradeColors {
 
 /// 状态色：体检结论、数据新鲜度、错误——与涨跌方向无关，**不**随 [TradeColorScheme] 切换。
 abstract final class StatusColors {
-  /// 良好 / 最新（绿）。
-  static const Color goodBg = Color(0xFFE8F5E9);
-  static const Color goodFg = Color(0xFF1B5E20);
+  /// 良好 / 最新（松绿）。
+  static const Color goodBg = Color(0xFFE8F3EC);
+  static const Color goodFg = Color(0xFF1F6B45);
 
-  /// 留意 / 落后（黄）。
-  static const Color watchBg = Color(0xFFFFF4E5);
-  static const Color watchFg = Color(0xFF7A4B00);
+  /// 留意 / 落后（土黄）。
+  static const Color watchBg = Color(0xFFFBF1DE);
+  static const Color watchFg = Color(0xFF8A5A00);
 
-  /// 预警 / 过期（红，与 cn 方案的 up 同色值但语义独立）。
-  static const Color warnBg = Color(0xFFFDECEA);
-  static const Color warnFg = Color(0xFFC62828);
+  /// 预警 / 过期（绛紫红，与「涨」的赭石 #B4541F 色相分离）。
+  static const Color warnBg = Color(0xFFF7E8E6);
+  static const Color warnFg = Color(0xFFA63A2B);
 
   /// 中性信息（蓝）。
   static const Color infoFg = Color(0xFF1565C0);

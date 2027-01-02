@@ -16,6 +16,8 @@ import 'src/pages/params_page.dart';
 import 'src/pages/portfolio_page.dart';
 import 'src/pages/review_page.dart';
 import 'src/shortcuts.dart';
+import 'src/theme/app_theme.dart';
+import 'src/theme/tokens.dart';
 import 'src/ui_settings.dart';
 import 'src/widgets/status_bar.dart';
 
@@ -128,21 +130,22 @@ class _DatabaseBootstrapAppState extends State<DatabaseBootstrapApp> {
         return MaterialApp(
           title: kAppName,
           debugShowCheckedModeBanner: false,
-          theme: ThemeData(
-            colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF1F5F8B)),
-            useMaterial3: true,
-          ),
-          home: const Scaffold(
-            body: Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  SizedBox(width: 28, height: 28, child: CircularProgressIndicator(strokeWidth: 3)),
-                  SizedBox(height: 16),
-                  Text('正在打开加密数据库…'),
-                  SizedBox(height: 6),
-                  Text('首次启动会加密迁移明文旧库，可能需要约 30 秒', style: TextStyle(fontSize: 12, color: Colors.grey)),
-                ],
+          theme: appTheme(),
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const SizedBox(
+                        width: 28, height: 28, child: CircularProgressIndicator(strokeWidth: 3)),
+                    const SizedBox(height: 16),
+                    const Text('正在打开加密数据库…'),
+                    const SizedBox(height: 6),
+                    Text('首次启动会加密迁移明文旧库，可能需要约 30 秒',
+                        style: Theme.of(context).textTheme.bodySmall),
+                  ],
+                ),
               ),
             ),
           ),
@@ -176,11 +179,7 @@ class _GridTradeAppState extends State<GridTradeApp> {
     return MaterialApp(
       title: kAppName,
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF1F5F8B)),
-        useMaterial3: true,
-        visualDensity: VisualDensity.compact,
-      ),
+      theme: appTheme(),
       // v1.0：界面偏好（涨跌配色 / 字号）通过 UiScope 向下提供；主题本身不重建。
       builder: (context, child) => UiScope(
         settings: widget.controller.ui,
@@ -423,18 +422,18 @@ class _AppShellState extends State<AppShell> {
                       children: [
                         Tooltip(
                           message: widget.dbPath ?? '',
-                          child: const Icon(Icons.storage, size: 18, color: Colors.grey),
+                          child: const Icon(Icons.storage, size: 18, color: V2Colors.textSecondary),
                         ),
                         IconButton(
                           tooltip: '关于 $kAppName',
                           iconSize: 18,
                           visualDensity: VisualDensity.compact,
-                          icon: const Icon(Icons.info_outline, color: Colors.grey),
+                          icon: const Icon(Icons.info_outline, color: V2Colors.textSecondary),
                           onPressed: () => Navigator.of(context).push(
                             MaterialPageRoute<void>(builder: (_) => AboutPage(dbPath: widget.dbPath)),
                           ),
                         ),
-                        Text(kAppVersionLabel, style: const TextStyle(fontSize: 10, color: Colors.grey)),
+                        Text(kAppVersionLabel, style: const TextStyle(fontSize: 11, color: V2Colors.textSecondary)),
                       ],
                     ),
                   ),

@@ -1,0 +1,138 @@
+// 视觉 token（v1.2 visual-system，方案 A「安静桌面」）：颜色 / 间距 / 圆角 / 字号。
+//
+// 三层：primitive（只在这里出现字面色值）→ semantic（UI 与主题只准用这一层）→ 组件主题（见 app_theme.dart）。
+// 对比度均按 WCAG 2.x 相对亮度计算，前景/背景 ≥ 4.5:1；纯 Dart 计算函数 [contrastRatio] 供测试复算。
+// 不引入 ThemeExtension（DEC-012 / DEC-042）：本文件是常量，主题在 app_theme.dart 一处构造。
+
+import 'dart:math' as math;
+
+import 'package:material_ui/material_ui.dart';
+
+/// 色值常量与语义 token。
+abstract final class V2Colors {
+  // ── primitive ─────────────────────────────────────────────────────────────
+  static const Color n50 = Color(0xFFF6F7F9);
+  static const Color n0 = Color(0xFFFFFFFF);
+  static const Color n100 = Color(0xFFEDEFF3);
+  static const Color n200 = Color(0xFFD7E0EA);
+  static const Color n300 = Color(0xFFC6D0DB);
+  static const Color n500 = Color(0xFF5B6570);
+  static const Color n900 = Color(0xFF16181D);
+
+  static const Color blue600 = Color(0xFF4475A7);
+  static const Color blue700 = Color(0xFF2F5883);
+  static const Color rust600 = Color(0xFFB4541F);
+  static const Color moss600 = Color(0xFF2E7D4F);
+  static const Color plum600 = Color(0xFFA63A2B);
+  static const Color amber700 = Color(0xFF8A5A00);
+  static const Color pine600 = Color(0xFF1F6B45);
+
+  // ── semantic：面 ─────────────────────────────────────────────────────────
+  static const Color bg = n50;
+  static const Color surface = n0;
+  static const Color surfaceAlt = n100;
+  static const Color border = n200;
+  static const Color borderStrong = n300;
+
+  // ── semantic：文字 ───────────────────────────────────────────────────────
+  static const Color text = n900;
+  static const Color textSecondary = n500;
+  static const Color onPrimary = n0;
+
+  // ── semantic：交互 ───────────────────────────────────────────────────────
+  static const Color primary = blue600;
+  static const Color primaryPressed = blue700;
+
+  // ── semantic：涨跌（随「涨跌配色」切换；这里只放 cn 方案默认值）────────────
+  static const Color up = rust600;
+  static const Color down = moss600;
+  static const Color flat = n500;
+
+  // ── semantic：状态（不随涨跌配色切换）────────────────────────────────────
+  static const Color warn = plum600;
+  static const Color watch = amber700;
+  static const Color good = pine600;
+  static const Color info = Color(0xFF1565C0);
+
+  static const Color upSoft = Color(0xFFFBEEE6);
+  static const Color downSoft = Color(0xFFE9F3EC);
+  static const Color warnSoft = Color(0xFFF7E8E6);
+  static const Color watchSoft = Color(0xFFFBF1DE);
+  static const Color goodSoft = Color(0xFFE8F3EC);
+}
+
+/// 间距基线 4/8：只允许 6 档（现状 10 档）。
+abstract final class V2Space {
+  static const double xs = 4;
+  static const double sm = 8;
+  static const double md = 12;
+  static const double lg = 16;
+  static const double xl = 24;
+  static const double xxl = 32;
+}
+
+/// 圆角只允许 3 档（现状 10 档）。
+abstract final class V2Radius {
+  static const double sm = 4; // 小控件
+  static const double md = 8; // 卡、弹窗、面板
+  static const double pill = 999; // 胶囊
+}
+
+/// 字号只允许 6 档（现状 12+ 档、硬编码 30 处）。
+abstract final class V2Type {
+  static const double display = 30; // displayLarge
+  static const double h1 = 20; // headlineSmall
+  static const double h2 = 15; // titleMedium
+  static const double body = 14; // bodyMedium
+  static const double caption = 12; // bodySmall
+  static const double label = 11; // labelSmall
+}
+
+/// 拉丁 / 中文字体族（系统自带，零下载）。
+const List<String> kV2FontFallback = <String>['Segoe UI', 'Microsoft YaHei UI'];
+
+/// 相对亮度（WCAG 2.x）。
+double relativeLuminance(Color c) {
+  double ch(int v) {
+    final s = v / 255.0;
+    return s <= 0.03928 ? s / 12.92 : math.pow((s + 0.055) / 1.055, 2.4).toDouble();
+  }
+
+  return 0.2126 * ch((c.r * 255).round()) +
+      0.7152 * ch((c.g * 255).round()) +
+      0.0722 * ch((c.b * 255).round());
+}
+
+/// 对比度（1..21）。
+double contrastRatio(Color a, Color b) {
+  final la = relativeLuminance(a);
+  final lb = relativeLuminance(b);
+  final hi = math.max(la, lb);
+  final lo = math.min(la, lb);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+/// 色相角（0..360），用于断言「涨」与「预警」色相分离。
+double hueOf(Color c) {
+  final r = c.r, g = c.g, b = c.b;
+  final mx = math.max(r, math.max(g, b));
+  final mn = math.min(r, math.min(g, b));
+  final d = mx - mn;
+  if (d == 0) return 0;
+  double h;
+  if (mx == r) {
+    h = ((g - b) / d) % 6;
+  } else if (mx == g) {
+    h = (b - r) / d + 2;
+  } else {
+    h = (r - g) / d + 4;
+  }
+  h *= 60;
+  return h < 0 ? h + 360 : h;
+}
+
+/// 两个颜色的最小色相角距（0..180）。
+double hueDistance(Color a, Color b) {
+  final d = (hueOf(a) - hueOf(b)).abs() % 360;
+  return d > 180 ? 360 - d : d;
+}
