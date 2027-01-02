@@ -26,6 +26,7 @@
 | — | `design/competitor-ui-research.md` | **V0 竞品研究**：5 家直接竞品 + 3 家隐性替代、9 维度解剖、长板/短板、超越点、定位反证三问、借鉴清单 L/A/S、未实测项；诚实声明未实测、不编造 | 已落盘（2027-01-02；`v1.2-design-closure` 0.1） |
 | — | `design/SCREEN_SPEC.md` | **界面规格书**（组合页 v1.2-r1）：11 节 + 状态矩阵 11 行 + 对比度实测表 + 交接清单；**顶部显著标注降级**（Ardot 连接器不可用，静态稿为降级稿） | 已落盘（2027-01-02；`v1.2-design-closure` 2.1） |
 | — | `design/review-v1.2.md` | **V4 设计评审**：逐类结论 + `UI-01…UI-07` 问题单（4 条 P1 / 3 条 P2）+ 复验结论表（初查「不通过」）；UI-01/02/04 进 `v1.2-design-closure` Wave 4 热修，UI-06 转 v1.3 | 已落盘（2027-01-02） |
+| — | `design/DARK_MODE.md` | **v1.3 暗色设计**：`V2DarkColors` token 表、实测对比度表（23 对 ≥4.5）、切换规则（`ThemeMode.system` 默认 + `ui.theme_mode`）、组件处理说明（`StatusColors.of(context)` / `TradeColors` / `chartSeries4`）、源码守卫与未能自动验证项 | 已落盘（2027-01-02；`v1.3-dark-and-polish` 4.1） |
 | — | `design/prototypes/` | **V3 降级静态稿**：`portfolio-{main,empty,loading,error}.{html,png}`（1440×900，Edge headless 渲染，token 取自 v1.2）；**非 Ardot 正式稿** | 已产出（2027-01-02；Ardot 恢复后回补正式稿） |
 | — | `handoff/DECISIONS.md` | 本轮交接决策台账（`D-01…D-05`，先给建议、建议即默认） | 已落盘（2027-01-02） |
 | — | `handoff/2027-01-02-design-closure.md` | 本轮交接报告：全景态势 / 安全审计四道闸门 / 产品蓝图对照（`[assumption]` 以 `product.md` 为准）/ 验收与遗留 | 已落盘（2027-01-02） |

@@ -37,7 +37,7 @@
 | DEC-045 | 2027-01-02 | 规划 | 承接 V0→V4 闭环与热修：新建 spec 还是重开 `v1.2-visual-system` | 新建 `.kiro/specs/v1.2-design-closure/` 三件套（7 项任务：4 文档完成 + Wave 4 三条热修未做）；`v1.2-visual-system` 保持 31 AC / 18 任务不动 | 默认采用（待评估） |
 | DEC-046 | 2027-01-02 | 设计 | V4 评审出的 3 条 P1 是否本轮一并改代码 | 本轮只交文档与 spec（用户请求为「竞品分析 + 更新界面设计方案 + spec 三件套」）；UI-01/02/04 登记为 `v1.2-design-closure` Wave 4 待做，UI-06（暗色）转 v1.3 | 默认采用（待评估） |
 | DEC-047 | 2027-01-02 | 设计 / 实现 | Wave 4 热修是否按 V4 评审的改法执行（UI-01/02/04） | 执行：按方案 A 加 `upOnSoft/downOnSoft`、`circular(10)` 全归 token、`disableAnimations` 接线；复验 1 通过 | 用户拍板·已执行 |
-| DEC-048 | 2027-01-02 | 设计 / 规划 | v1.3 立 spec：暗色接线 + `UI-03/07` + 窄屏走查如何承接 | 另立 `v1.3-dark-and-polish`（4 Wave / 12 任务），不重开 v1.2 两个 spec；默认 `ThemeMode.system`；暗色 token/状态色按实测 ≥4.5 | 用户拍板·已立 spec（待实施） |
+| DEC-048 | 2027-01-02 | 设计 / 规划 | v1.3 立 spec：暗色接线 + `UI-03/07` + 窄屏走查如何承接 | 另立 `v1.3-dark-and-polish`（4 Wave / 12 任务），不重开 v1.2 两个 spec；默认 `ThemeMode.system`；暗色 token/状态色按实测 ≥4.5 | 用户拍板·已执行（12/12，2027-01-02 定时开发） |
 
 ## DEC-001 自动开发定时任务补写 `v0.9.1` spec 三件套
 
@@ -801,7 +801,19 @@
   - C：只做暗色、不做 P2——`UI-03/07` 继续挂着。
 - 我的建议（默认执行）：A。
 - 当前决定：A。`check_spec.py .kiro --spec v1.3-dark-and-polish` → **校验通过**（23 条验收标准 / 12 个任务：已完成 0 / 未完成 12）。
-- 状态：用户拍板·已立 spec（待实施）
+- 状态：用户拍板·已执行（Wave 1–4 完成，12/12 任务已勾，2027-01-02 定时开发）
 - 用户反馈：「可以，按 D-07 把 v1.3 立成新的 spec 三件套」。
 - 影响范围与修改点：新增 `.kiro/specs/v1.3-dark-and-polish/{requirements,design,tasks}.md`；`docs/decision-log.md`（本条 + 索引）；`docs/handoff/DECISIONS.md` D-07 转「已立 spec（待实施）」；`README.md` 里程碑表加 v1.3 行；`AGENTS.md` / `CHANGELOG.md` / `.kiro/steering/structure.md` 同步。**无 `app/` / `packages/` 代码改动**（Wave 1–4 待实施）。
 - 关键设计事实（写入 spec）：暗色不是「接一行」——全站 24 处 `V2Colors.*` 直接引用、22 处 `StatusColors.*` 是常量（暗色下实测 2.26–2.88:1 ≪4.5）、`TradeColors._red` on 暗底 = 3.33:1；v1.3 需 `V2DarkColors` + `StatusColors` 暗色变体 + `TradeColors` 按 brightness 解析 + `appTheme` 全部分支到 `cs.*` + `chipTheme` ≥28 + `Semantics(liveRegion)`。
+
+### 实施补记（2027-01-02 定时开发，Wave 1–4）
+
+- 结果：`v1.3-dark-and-polish` 12/12 任务完成；`flutter analyze` 0 issue、`flutter test` **192 passed**、`flutter build windows --release` 成功；提交 `5b46ab1`（Wave 1–3 代码）已推送。
+- 实现偏差（与 design.md 的差异，均不改变需求口径）：
+  1. `StatusColors.of(context)` / `StatusPalette` / `BuildContext.statusColors` 放在 `app/lib/src/trade_colors.dart`（与原 `StatusColors` 同文件、同权威源），未新建 `theme/status_colors.dart`；`trade_colors.dart` 为此引入 `theme/tokens.dart` 导入。
+  2. `UI-03` 选 `chipTheme.padding` 垂直 `V2Space.sm`(8)（实测高 27.4→≥28）；未改各 chip 调用点，故既有 Key 零改动。`ChipThemeData` 无 `materialTapTargetSize` 参数（该字段不在 `ChipThemeData` 上，已省去）。
+  3. `review_page` 的 `chartSeries4`（MA84）暗色分支取 `#C792EA`（浅色保持 `V2Colors.chartSeries4`），作为 `V2Colors.` 守卫的唯一白名单。
+  4. `StatTone.info` / 状态 chip 暗色底统一取 `V2DarkColors.surfaceAlt`（含 `upBg/downBg` 暗色组同用 `surfaceAlt`），不另设暗色 soft 底——已在 `DARK_MODE.md` 对比度表实测 ≥4.5。
+  5. 浅色基线保持逐字节不变：新增 `_lightScheme()` 的 `secondaryContainer/onSecondaryContainer/errorContainer` 取 `V2Colors` 既有常量（`errorContainer` 用 `V2Colors.warn` 以避开语义色字面量守卫）。
+- 未验证项：真实显示器 1440×900 浅/暗 6 页人工点检、窄屏（<1000）视觉走查、Ardot 暗色正式稿（D-08）——见 `docs/handoff/2027-01-02-v1.3-dark.md` §4。
+- 文档：`docs/design/DARK_MODE.md`、`docs/handoff/2027-01-02-v1.3-dark.md`、`review-v1.2.md` §3 回填、`README.md` / `CHANGELOG.md` / `AGENTS.md` / `.kiro/steering/structure.md` / `docs/README.md`。

@@ -93,11 +93,11 @@
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | UI-01 | 决策台 · 买卖动作 chip（`brief_page.dart:412-426`） | 涨/跌文字压在 soft 底上对比度不足 | WCAG 1.4.3；`SCREEN_SPEC` §9 | `#B4541F on #FBEEE6 = 4.37:1`；`#2E7D4F on #E9F3EC = 4.44:1`（均 <4.5） | 弱视 / 低亮度屏上买卖文字偏淡 | **P1** | 两选一：① chip 前景改深一档 `#A34A18`（on upSoft 5.20:1）与 `#276B44`（on downSoft 5.65:1），soft 底不动；② 或 chip 改白底 + 原色文字（`up on #FFFFFF = 4.97` / `down on #FFFFFF = 5.05`，已达 4.5）。**建议 ①**（改动最小、保留 soft 语言；需 `trade_colors_test` 同步加断言） | **已解决**（Wave 4.1，2027-01-02） |
 | UI-02 | `ErrorPanel`（`ui_error.dart:160`）等 8 处 | 圆角 `10`、内边距 `14` 不在 token 体系（圆角 3 档 / 间距 6 档） | §5 组件状态；§7 token 复用 | `BorderRadius.circular(10)` 命中 8 处：`ui_error.dart:160`、`brief_page.dart:423`、`dashboard_page.dart:609,1218`、`portfolio_page.dart:1677`、`review_page.dart:142`、`freshness_bar.dart:96`、`index_link_batch_dialog.dart:650` | 同一语义（小胶囊 / 面板）出现 10 与 4/8/999 混用，视觉不一致 | **P1** | 改为 `V2Radius.md`（8）或 `V2Radius.pill`（999）；`ErrorPanel` padding 14 → `V2Space.md`（12）。**不改变任何 Key / 文案** | **已解决**（Wave 4.2，2027-01-02） |
-| UI-03 | 筛选 chips（`portfolio_page` 筛选区） | chip 高度约 22–24，贴近 WCAG 2.5.8 的 24 下限 | WCAG 2.5.8 | `portfolio-main.html` chip `padding:2px 10px` + 12px 行高 | 指针目标偏小，小屏更明显 | **P2** | chip 上下 padding 加到 ≥3px（总高 ≥28）；或保持视觉、扩大热区（`InkWell` + `minHeight: 28`） | 待排期（v1.3） |
+| UI-03 | 筛选 chips（`portfolio_page` 筛选区） | chip 高度约 22–24，贴近 WCAG 2.5.8 的 24 下限 | WCAG 2.5.8 | `portfolio-main.html` chip `padding:2px 10px` + 12px 行高 | 指针目标偏小，小屏更明显 | **P2** | chip 上下 padding 加到 ≥3px（总高 ≥28）；或保持视觉、扩大热区（`InkWell` + `minHeight: 28`）。**v1.3 已实施：`chipTheme.padding` 垂直 `V2Space.sm`(8) → 实测高 ≥28（`dark_theme_test` 探针断言）** | **已解决**（v1.3 任务 3.1，2027-01-02） |
 | UI-04 | 全局动效（`app/lib`） | 未接线「减少动效」（`MediaQuery.disableAnimations`） | §6 动效；`SCREEN_SPEC` §7 | `app/lib` 无 `disableAnimations` / `prefers-reduced-motion` 命中；静态稿已写 `@media (prefers-reduced-motion: reduce)` | 系统开启减少动态的用户仍看到 shimmer / 旋转 | **P1** | 在骨架 shimmer 与 `track_loading` 的旋转处读 `MediaQuery.of(context).disableAnimations`，为 true 时改为静态骨架/静态指示 | **已解决**（Wave 4.3，2027-01-02） |
 | UI-05 | 静态稿 `portfolio-main.html:92-93` | `health-row` 用 `13px` 字号与 `96px / 1.4fr / 72px` 网格 | §4 节奏；字号 6 档 | 13px ∉ {30,20,15,14,12,11}；96/72 ∉ 4·8 基准 | **仅影响静态稿→实现的翻译**：若照抄会破坏 6 档字号 | **P2** | 视为**静态稿示意值**，实现须用 `V2Type.body`(14) / `V2Type.caption`(12) 与 `V2Space`；在 `SCREEN_SPEC` §4 已注明「静态稿为示意，实现按 token」 | 记录（不修静态稿） |
-| UI-06 | 暗色主题（`main.dart`） | `_darkScheme()` 已存在但 `MaterialApp.darkTheme` 未接 | §7 暗色模式（P1 判据） | `main.dart` 无 `darkTheme:`；v1.2 范围明写「本轮只做浅色」 | 暗色用户得到系统浅色 | **P1（排 v1.3）** | 接线 `themeMode`（跟随系统）+ `darkTheme: appTheme(brightness: Brightness.dark)`；逐页验对比度 | 转 v1.3（范围外；复验 1 未复验） |
-| UI-07 | `ErrorPanel`（`ui_error.dart:154`） | 缺 `Semantics(liveRegion)`，读屏不主动播报错误 | WCAG 4.1.3；§8 | 源码无 `liveRegion` | 读屏用户需手动导航才知出错 | **P2** | 外层包 `Semantics(liveRegion: true, container: true)` | 待排期（v1.3） |
+| UI-06 | 暗色主题（`main.dart`） | `_darkScheme()` 已存在但 `MaterialApp.darkTheme` 未接 | §7 暗色模式（P1 判据） | `main.dart` 无 `darkTheme:`；v1.2 范围明写「本轮只做浅色」 | 暗色用户得到系统浅色 | **P1（排 v1.3）** | 接线 `themeMode`（跟随系统）+ `darkTheme: appTheme(brightness: Brightness.dark)`；逐页验对比度。**v1.3 已实施：`V2DarkColors` + `appTheme({brightness})` + `ThemeMode.system` + `ui.theme_mode` + 三处 `MaterialApp` 接线；23 对对比度 ≥4.5；真实显示器 6 页人工点检仍遗留** | **已解决（代码与单测）**（v1.3 任务 1.1–3.3，2027-01-02）；真实显示器点检遗留 |
+| UI-07 | `ErrorPanel`（`ui_error.dart:154`） | 缺 `Semantics(liveRegion)`，读屏不主动播报错误 | WCAG 4.1.3；§8 | 源码无 `liveRegion` | 读屏用户需手动导航才知出错 | **P2** | 外层包 `Semantics(liveRegion: true, container: true)`。**v1.3 已实施：`ErrorPanel` 普通 / compact 两分支均包，`ui_error_test` 断言** | **已解决**（v1.3 任务 3.2，2027-01-02） |
 
 > 字段口径与模板 §10.1 一致：编号 / 位置 / 问题 / 依据 / 证据 / 影响 / 级别 / 改法 / 状态（复验结论见 §4）。
 
@@ -115,7 +115,7 @@
 | UI-01 | `contrastRatio(upOnSoft #A34A18, upSoft #FBEEE6) = 5.20`；`contrastRatio(downOnSoft #276B44, downSoft #E9F3EC) = 5.65`；`intl` 对调后同值；`trade_colors_test.dart` 新增「≥4.5」与「原组合 <4.5 锁定成因」两测通过 | 达标（原 4.37 / 4.44） | **已解决** |
 | UI-02 | `grep -rn "circular(10)" app/lib` → 0 命中；8 处改 `V2Radius.md`（6 面板） / `V2Radius.pill`（2 胶囊）；`ErrorPanel` padding `V2Space.md`（12） | 达标 | **已解决** |
 | UI-04 | `MediaQuery.maybeDisableAnimationsOf(context)` 接入 `TrackSpinner`（静态圆环）/ `TrackProgress`（不确定项 0.2 静态条）；`track_loading_test.dart` 4 测通过（含 `MediaQueryData(disableAnimations: true)`） | 达标 | **已解决** |
-| UI-06 | 仍 `main.dart` 无 `darkTheme:`（v1.2 范围外） | — | 转 v1.3（**未复验**） |
+| UI-06 | 仍 `main.dart` 无 `darkTheme:`（v1.2 范围外） | — | 转 v1.3（复验 1 **未复验**；v1.3 已于 2027-01-02 实施，见 §3 状态列） |
 
 **通过口径**（模板 §10.2）：**P0 = 0 且 P1 = 0** 才可进入上线 / 交付；P2 可记录并排期，不阻断。
 
@@ -136,6 +136,7 @@
 - `DEC-043`：V0 竞品研究落盘 + Ardot 不可用走降级静态稿路径。
 - `DEC-044`：界面规格落盘 `docs/design/SCREEN_SPEC.md`（模板 §11 交接项）。
 - `DEC-045`：新建 `v1.2-design-closure` spec 承接 V0→V4 闭环（不重开已 18/18 的 `v1.2-visual-system`）。
+- `DEC-048` / `D-07`：V4 遗留的 `UI-06` / `UI-03` / `UI-07` 由 `v1.3-dark-and-polish` 承接并已实施（2027-01-02，12/12；`docs/handoff/2027-01-02-v1.3-dark.md`、`docs/design/DARK_MODE.md`）。
 - 交接报告：`docs/handoff/2027-01-02-design-closure.md`。
 
 ---

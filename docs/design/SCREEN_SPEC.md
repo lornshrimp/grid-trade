@@ -11,7 +11,7 @@
 | V0 输入 | `docs/design/competitor-ui-research.md`（8 家竞品，5 直接 + 3 隐性替代） |
 | 结对 | UX 设计师（流程与文案，逐条对照 `docs/ux-guidelines.md`）/ UI 设计师（界面与视觉，`docs/design/v1.2-design-system.md`） |
 | 目标平台与设备 | Windows 桌面，1440×900 为基线；窄屏 <1000px 走 `NavigationBar`（`widget_test.dart:108` 契约） |
-| 主题 | 浅色（本轮只做浅色，暗色留 v1.3）；语言 zh-CN |
+| 主题 | 浅色 + 暗色（v1.3 已接线：`ThemeMode.system` 默认，可在更多页切换并持久化 `ui.theme_mode`）；语言 zh-CN |
 | 设计令牌 | `app/lib/src/theme/tokens.dart`（`V2Colors` / `V2Space` / `V2Radius` / `V2Type`）与 `app/lib/src/theme/app_theme.dart`（`appTheme()` 单点构造）；本文件 §4 / §9 的色值均与 tokens.dart 逐项对照，**无新增 token**（本轮只做文档与静态稿） |
 | 现有界面 | `app/lib/src/pages/portfolio_page.dart`；参考：东财「账户级数字常驻持仓上方」、富途「双行不横滚 + 字段可定制」、雪球「与指数对比 / 持仓比例」、TradingView「快捷键 + 面板不挡内容」、Excel「现价附近格线标色」；避：Choice 入口过多、雪球广告社交、Portfolio Slicer 筛选隐形 |
 | 降级替代链 | 4 张静态稿：`prototypes/portfolio-main.png`（主路径）/ `-empty.png`（空态·首次）/ `-loading.png`（加载·骨架）/ `-error.png`（错误） |
@@ -230,7 +230,7 @@
 - [x] 触控 / 指针目标 ≥ 24×24（UI-03 记录 chip 贴近阈值）。
 - [x] 第 6 节状态已实现或已登记（默认 / 空·首次 / 加载 / 成功 / 失败 / 部分失败 / 离线 / 极限 已实现；空·无结果 已实现；无权限 N/A）。
 - [x] 样式代码只引用设计令牌（`fontSize:` 只在 `app_theme.dart` 与 `main.dart:445,451` 用 `V2Type.*`；`CircularProgressIndicator` / `LinearProgressIndicator` 只在 `widgets/loading/track_loading.dart`）。
-- [ ] 浅色 / 深色主题与窄 / 宽屏均检查通过（**深色主题未接线 → v1.3 待做；窄屏 <1000 由 `widget_test` 契约覆盖，未做窄屏视觉走查**）。
+- [ ] 浅色 / 深色主题与窄 / 宽屏均检查通过（深色已接线并有 `dark_theme_test` 对比度单测；**真实显示器 6 页浅/暗点检与窄屏 <1000 视觉走查仍未做**，见 `docs/handoff/2027-01-02-v1.3-dark.md` §4）。
 
 ## 11. 交接清单
 
@@ -239,8 +239,8 @@
 - [ ] 建议拆分的任务（交项目经理写入 `tasks.md`，见 `.kiro/specs/v1.2-design-closure/tasks.md` 的 Wave 4 后续）：
   - [x] 修 `UI-01`：买卖 chip 改用可达标的前景（Wave 4.1：`upOnSoft #A34A18` 5.20 / `downOnSoft #276B44` 5.65，已复验）
   - [x] 接线 `MediaQuery.disableAnimations`（减少动效）（Wave 4.3：`track_loading.dart` 静态圆环 / 静态条 + `track_loading_test.dart`，已复验）
-  - [ ] 接线深色主题（`appTheme(brightness: Brightness.dark)` 已有 `_darkScheme`，未接 `MaterialApp.darkTheme`）→ v1.3 `UI-06`
-  - [ ] `ErrorPanel` 加 `Semantics(liveRegion)`、筛选 chip 提高点击高度到 28 → v1.3 `UI-07` / `UI-03`
+  - [x] 接线深色主题（v1.3 `UI-06`：`V2DarkColors` + `appTheme(brightness: Brightness.dark)` + `ThemeMode.system` + `ui.theme_mode`，2027-01-02）
+  - [x] `ErrorPanel` 加 `Semantics(liveRegion)`、筛选 chip 提高点击高度到 28（v1.3 `UI-07` / `UI-03` 已完成，2027-01-02）
   - [ ] 真实显示器 1440×900 人工走查 6 页（RDP 会话下窗口不同步，未完成）
 - [x] 待拍板 / 假设（已按专业建议默认执行并记入 `docs/decision-log.md`）：`DEC-043`（V0 竞品研究落盘与降级稿替代 Ardot 正式稿）、`DEC-044`（界面规格模板落盘 `SCREEN_SPEC.md`）、`DEC-045`（新建 `v1.2-design-closure` spec 承接 V0→V4 闭环，不重开已 18/18 的 `v1.2-visual-system`）。
 

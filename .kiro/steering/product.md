@@ -85,7 +85,7 @@ inclusion: always
 
 - **顺序不是写死在别处的，就在这里**：定时开发每轮先用 `scan_specs.py` 列出「三件套完备 + 校验无错 + 仍有未勾选任务」的候选 spec，再按本节的先后决定先做哪一个、先做哪个任务；本节排在**最前面的候选 spec 就是当前主线**，做完（或只剩需用户拍板项）自然轮到下一个。
 - 当前顺序（2027-01-02 用户要求「优先做这些 UI 重做的 spec 和 task」后确定）：
-  1. `v1.3-dark-and-polish`（视觉 UI 重做收尾：暗色接线 + `UI-03`/`UI-07` + 窄屏走查；12 任务 0/12）
+  1. `v1.3-dark-and-polish`（视觉 UI 重做收尾：暗色接线 + `UI-03`/`UI-07` + 窄屏走查；12 任务 **12/12 已完成 2027-01-02**，遗留真实显示器 / 窄屏走查；下一个直接做 `v0.9.2-classification-targets`）
   2. `v0.9.2-classification-targets`（分类徽标 / 标签分配 / 目标偏离，组合页与健康度的 UI 延伸；12 任务 0/12）
   3. `v0.10-cash-position`（现金与仓位，收尾只剩 3.2 文档与台账，约 10–15 分钟）
   4. `v0.10-return-attribution` → `v0.10-decision-discipline` → `v0.10-history-backfill` → `v0.3-multiplatform`（按需）
