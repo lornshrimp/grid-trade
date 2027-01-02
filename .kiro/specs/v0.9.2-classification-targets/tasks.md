@@ -1,6 +1,6 @@
 # v0.9.2 分类与目标（classification-targets）— 任务（tasks）
 
-> 状态：**进行中（7/12，Wave 1 任务 1.1–1.5 + Wave 2 任务 2.1、2.2 已完成；剩 Wave 2 界面 2.3–2.5 与 Wave 3 回归/文档）**，2027-01-02。
+> 状态：**进行中（10/12，Wave 1 任务 1.1–1.5 + Wave 2 任务 2.1–2.5 已完成；剩 Wave 3 回归与文档 3.1–3.2）**，2027-01-02。
 > 前置：`v0.9-portfolio-cockpit` / `v0.9.1-health-deepening` / `v1.0-ux-craft` 已交付；不依赖 `v1.1-valuation-autolink` 的实施顺序（本 spec 不改表结构）。
 > 执行约定：中文路径下 Flutter / 构建命令按 `.kiro/steering/tech.md` 走 `subst X:` 或 `tools/build_windows.ps1`；`app/lib` 内用 `import 'package:material_ui/material_ui.dart';`，禁止 `SnackBar(`（统一 `showTopToast`）；`Wrap` 内输入框/下拉必须有界宽；不新增第三方依赖；不改计算口径与 Drift schema。
 > 进度核对：`pwsh -NoProfile -File <kiro-project-manager>/scripts/check-spec.ps1 -SpecDir .kiro/specs/v0.9.2-classification-targets`
@@ -38,15 +38,15 @@
   _Requirements: 4.1, 4.2, 4.3, 4.4_
   - `app/test/taxonomy_dialog_test.dart`：新增/重命名/目标超限/重名/空名、清空目标=未设、保存成功与 toast、取消恢复、候选只合并不落库直到保存、窄窗 800×600 不溢出。
 
-- [ ] 2.3 资产分布环形图新增「按赛道」维度：`AllocationDimension.byTag`、`AllocationChart` 接受 `tagSlices`/`showTagDimension`、`buildDonutSlices` 沿用 ≤8+其余；`PortfolioPage` 传切片、点击切片/图例设置赛道筛选并滚到持仓明细；无标签时不显示该维度；资产分布标题行加「赛道与目标」按钮（`Key('taxonomy-edit')`）打开弹窗
+- [x] 2.3 资产分布环形图新增「按赛道」维度：`AllocationDimension.byTag`、`AllocationChart` 接受 `tagSlices`/`showTagDimension`、`buildDonutSlices` 沿用 ≤8+其余；`PortfolioPage` 传切片、点击切片/图例设置赛道筛选并滚到持仓明细；无标签时不显示该维度；资产分布标题行加「赛道与目标」按钮（`Key('taxonomy-edit')`）打开弹窗
   _Requirements: 3.1, 3.2_
   - `app/test/portfolio_page_test.dart` 追加：无标签基线无第五维度、有标签后出现并点击过滤、未分类 100% 空态提示；环形图测试复用 `buildDonutSlices` 断言。
 
-- [ ] 2.4 持仓明细表：列菜单新增「赛道」列（`col-toggle-tag`，有标签时默认可见、可隐藏并持久化到 `ui.holdings_columns`）、单元格显示标签名/未分类；筛选区加赛道下拉（`Key('filter-tag')`：全部赛道 / 各标签 / 未分类，与盈亏、类型、未绑指数 AND 叠加）；`HoldingDetailDrawer` 概览只读展示赛道
+- [x] 2.4 持仓明细表：列菜单新增「赛道」列（`col-toggle-tag`，有标签时默认可见、可隐藏并持久化到 `ui.holdings_columns`）、单元格显示标签名/未分类；筛选区加赛道下拉（`Key('filter-tag')`：全部赛道 / 各标签 / 未分类，与盈亏、类型、未绑指数 AND 叠加）；`HoldingDetailDrawer` 概览只读展示赛道
   _Requirements: 3.3, 3.5_
   - widget 测试：列显示/隐藏持久化、筛选叠加与表尾合计、清空恢复；无标签时不出现列/筛选；抽屉标签只读显示且无编辑入口。
 
-- [ ] 2.5 健康度界面：渲染 `targets` 行的多行 detail 与状态色；`PortfolioTarget.taxonomy` 的建议动作点击后打开 `TaxonomyDialog`（或定位到资产分布并打开）；更新健康度/组合页 widget 测试覆盖入口与窄窗
+- [x] 2.5 健康度界面：渲染 `targets` 行的多行 detail 与状态色；`PortfolioTarget.taxonomy` 的建议动作点击后打开 `TaxonomyDialog`（或定位到资产分布并打开）；更新健康度/组合页 widget 测试覆盖入口与窄窗
   _Requirements: 3.4, 4.1_
   - 断言点击建议后弹窗出现、保存目标后健康项等级即时刷新；800×600 无溢出。
 

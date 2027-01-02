@@ -106,3 +106,20 @@
 - QA 复核：**PASS，可勾选 2.2**；1 条 P2 口径 D-3 → 已登记 D-10 按建议 B 执行；P3 观察（dialog 内对 holdings 排序兜底）暂未改，宿主 `holdings()` 已按市值降序。
 - 态势：`v0.9.2-classification-targets` **7/12**（Wave 1 1.1–1.5 + Wave 2 2.1、2.2）；下一步 **2.3**（环形图「按赛道」维度 + `Key('taxonomy-edit')` 打开弹窗，依赖 2.2 已就绪）。
 - 待办：D-09 / D-10 待用户复核；design §4.1 签名（`Future<String>`）与尺寸数值待 3.2 文档同步（需用户授权）；需求 1.4 措辞回写（D-10 选项 B）；`v0.10-cash-position` 剩 3.2；3.1/3.2。
+
+---
+
+## 自动执行记录 2027-01-02 22:24（工作包 4/4，软上限收尾）
+
+- 任务：v0.9.2 **2.3 + 2.4 + 2.5**（同 spec 同波次 Wave 2 打包：环形图「按赛道」维度 + 持仓表赛道列/筛选 + 健康度 `targets` 建议动作）。
+- 改动文件：
+  - `app/lib/src/widgets/allocation_donut.dart`：`AllocationDimension.byTag('按赛道')`；`AllocationChart(tagSlices, showTagDimension)`；维度按钮列表 `dims` 仅在 `showTagDimension` 时含 `byTag`，`_dim` 失效回落 `byType`；`buildDonutSlices` 共用（≤8 + 其余）；中心与 Semantics 用 `dim.label`。
+  - `app/lib/src/pages/portfolio_page.dart`：`_HoldingFilter.tag`（`''` 全部 / tagId / `kUnclassifiedTagId`）与 pnl/type/unlinked AND 叠加；`_kCols` 在 `type` 后加 `tag` 列（`hideable: true`）并加入 `kHideableHoldingColumns`（`ui.holdings_columns` 持久化，默认可见）；`filter-tag` 下拉（仅 `hasTaxonomy` 时出现：全部赛道 / 各非未分类标签 / 未分类）；`_tagSlices(a)`（`marketValue > 0` 过滤、key `tag:<id>`）与 `_isAllUnclassified(a)` → 全未归类空态 `tag-chart-empty`；`_onDonutSelect` 处理 `tag:` 前缀设置赛道筛选并滚动到持仓明细；资产分布 section `trailing` 常驻 `Key('taxonomy-edit')`「赛道与目标」按钮 → `_openTaxonomyDialog()`（`showTaxonomyDialog(..., holdings: _view?.holdings)` 返回文案后 `showTopToast`）；`PortfolioTarget.taxonomy → _openTaxonomyDialog()`；`case 'tag'` 单元格 `h.tagName ?? '未分类'`。
+  - `app/lib/src/widgets/holding_detail_drawer.dart`：概览「涉及账户」后新增只读 `KeyedSubtree(key: Key('drawer-tag'))`「赛道」行。
+  - `app/test/taxonomy_portfolio_test.dart`（新，7 条）：无标签基线（无 `donut-dim-byTag`/`filter-tag`/`col-toggle-tag`，`taxonomy-edit` 打开弹窗）；有标签（byTag 维度、`donut-legend-tag:tag-wide`、点图例筛选）；全未归类（`tag-chart-empty`、表头「赛道」、单元格「未分类」、叠加风格）；赛道列隐藏并持久化（`ui.holdings_columns` 含 `tag`）；健康度 `targets` 建议点开弹窗；抽屉 `drawer-tag` 只读；800×600 窄窗无溢出。
+- 验证：`flutter analyze`（app 全量）→ **No issues found!**；`flutter test test/taxonomy_portfolio_test.dart` → **7 passed**；`flutter test` 全量 → **217 passed**（210 + 7）；`portfolio_page_test` / `allocation_donut_test` / `holding_drawer_test` / `holdings_table_test` 回归全过；`packages/data` 未改（319 passed / 3 skipped 基线）。
+- 安全闸门（测试时，QA 复核）：**通过**——仅 3 个既有 lib 文件 + 1 新测试；无 `SnackBar(`；无 SQL/网络/新依赖/schema 改动；无标签时既有界面不出现任何新控件；夹具 `AppDatabase.memory()` + 合成代码（600001/510001/601001）与合成名称金额；`UiSettings` 内存读写；密钥/绝对路径/机器名 grep 无命中。
+- QA 复核：**PASS，2.3 / 2.4 / 2.5 三者均可勾选**（无 P0/P1）。P3 观察（不阻断，建议并入 3.1 收尾）：a. `taxonomy_portfolio_test:226` 标题含「保存后弹窗关闭/toast/健康项即时刷新」但只断言到打开弹窗 + 取消不改库（建议补断言或改名）；b. 删除标签后 `_filter.tag` 残留指向已删 tagId（下拉显示「全部赛道」但表格 0 行），建议 `_load()` 后校验清理；c. 空仓 + 有标签时 `tag-chart-empty` 文案仍为「未分类占 100%」；d. `:183` `rows.length <= 3` 断言对「未分类 AND 盈利」无鉴别力；e. 需求 3.1「首屏与现状完全一致」——资产分布副标题在无标签时也改了，建议仅在有标签时改文案或确认可接受。
+- 态势：`v0.9.2-classification-targets` **10/12**（Wave 1 1.1–1.5 + Wave 2 2.1–2.5 全部完成）；下一步 **3.1**（全量回归验证 + 吸收上述 P3），随后 **3.2**（文档与台账收尾）。
+- 待办：D-09 / D-10 待用户复核；design §4.1 签名（`Future<String>`）与弹窗尺寸数值待 3.2 文档同步（需用户授权）；需求 1.4 措辞回写（D-10 选项 B）；上述 5 条 P3 并入 3.1；`v0.10-cash-position` 剩 3.2。
+- 本轮已到 50–55 分钟软上限，按协议停止新开工作包（3.1 留待下轮）。

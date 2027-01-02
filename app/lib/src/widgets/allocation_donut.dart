@@ -1,6 +1,9 @@
 // 资产分布环形图（v1.0 任务 3.4）：CustomPainter 自绘，不引第三方库。
 //
 // - 四个维度：按类型 / 按指数 / 按盈亏 / 按账户（数据全部来自 PortfolioAllocation 与 accountAllocation）。
+// - v0.9.2 任务 2.3：配置了赛道标签（`allocation.hasTaxonomy`）时新增第五个维度「按赛道」
+//   （`AllocationDimension.byTag`），切片来自 `AllocationChart.tagSlices`（由页面按
+//   `buildTagAllocations` 结果构造，0 值切片已过滤）；无标签时不显示该维度。
 // - 扇区最多 8 片，其余合成「其余 N 只」一片；中心显示当前维度与总额；环下方有图例行（名称 / 市值 / 占比）。
 // - 点击或悬停扇区高亮，并通过 [onSelect] / [onSelectRest] 与页面行联动。
 // - 颜色从主题 primary 经 HSLColor 派生色阶（不使用涨跌色）；不写色值字面量。
@@ -17,7 +20,8 @@ enum AllocationDimension {
   byType('按类型'),
   byIndex('按指数'),
   byPnl('按盈亏'),
-  byAccount('按账户');
+  byAccount('按账户'),
+  byTag('按赛道');
 
   const AllocationDimension(this.label);
   final String label;
@@ -72,12 +76,20 @@ class AllocationChart extends StatefulWidget {
     super.key,
     required this.allocation,
     required this.accounts,
+    this.tagSlices = const [],
+    this.showTagDimension = false,
     this.onSelect,
     this.onSelectRest,
   });
 
   final PortfolioAllocation allocation;
   final List<AccountSlice> accounts;
+
+  /// 「按赛道」维度的切片（0 值切片由页面过滤，`key` 为 `tag:<tagId>`）。
+  final List<AllocationSlice> tagSlices;
+
+  /// 是否显示「按赛道」维度（= `allocation.hasTaxonomy`，无标签时不显示）。
+  final bool showTagDimension;
   final ValueChanged<AllocationSlice>? onSelect;
   final VoidCallback? onSelectRest;
 
@@ -145,6 +157,8 @@ class _AllocationChartState extends State<AllocationChart> {
               count: acc.count,
             ),
         ];
+      case AllocationDimension.byTag:
+        return widget.tagSlices;
     }
   }
 
@@ -170,8 +184,14 @@ class _AllocationChartState extends State<AllocationChart> {
   Widget build(BuildContext context) {
     final tt = Theme.of(context).textTheme;
     final cs = Theme.of(context).colorScheme;
-    final slices = buildDonutSlices(_rawSlices(_dim));
-    final total = _total(_dim);
+    // 未配置标签时不提供「按赛道」维度；若当前停在 byTag 而后标签被清空，回落到按类型。
+    final dims = <AllocationDimension>[
+      for (final d in AllocationDimension.values)
+        if (d != AllocationDimension.byTag || widget.showTagDimension) d,
+    ];
+    final dim = dims.contains(_dim) ? _dim : AllocationDimension.byType;
+    final slices = buildDonutSlices(_rawSlices(dim));
+    final total = _total(dim);
     final colors = _palette(cs, slices);
     final summary = slices
         .map((s) => '${s.label} ${fmtPct(s.weight, digits: 1)}')
@@ -189,13 +209,13 @@ class _AllocationChartState extends State<AllocationChart> {
               key: const Key('donut-dimension'),
               showSelectedIcon: false,
               segments: [
-                for (final d in AllocationDimension.values)
+                for (final d in dims)
                   ButtonSegment<AllocationDimension>(
                     value: d,
                     label: Text(d.label, key: Key('donut-dim-${d.name}')),
                   ),
               ],
-              selected: {_dim},
+              selected: {dim},
               onSelectionChanged: (set) => setState(() {
                 _dim = set.first;
                 _active = null;
@@ -220,11 +240,11 @@ class _AllocationChartState extends State<AllocationChart> {
                 total: total,
                 colors: colors,
                 active: _active,
-                centerTitle: '${_dim.label} · 合计',
+                centerTitle: '${dim.label} · 合计',
                 centerValue: fmtMoney(total),
                 onTapIndex: (i) => _pick(i, slices[i]),
                 onHoverIndex: (i) => setState(() => _active = i),
-                semanticsLabel: '资产分布环形图（${_dim.label}）',
+                semanticsLabel: '资产分布环形图（${dim.label}）',
                 semanticsValue: summary,
               ),
               ConstrainedBox(

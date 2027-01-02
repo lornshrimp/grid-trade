@@ -253,6 +253,11 @@ class _HoldingDetailDrawerState extends State<HoldingDetailDrawer> {
         _kv(context, '浮动盈亏', '${fmtMoney(h.pnl)}（${fmtPct(h.pnlRate, signed: true)}）', valueColor: trade.forValue(h.pnl)),
         _kv(context, '今日涨跌', fmtPct(h.todayPct, signed: true), valueColor: trade.forValue(h.todayPct)),
         _kv(context, '涉及账户', '${h.accountCount} 个'),
+        // v0.9.2 任务 2.4：赛道只读展示（未分类 / 标签名）；不在抽屉内提供编辑入口（归类在「赛道与目标」弹窗）。
+        KeyedSubtree(
+          key: const Key('drawer-tag'),
+          child: _kv(context, '赛道', h.tagId != null ? (h.tagName ?? kUnclassifiedTagName) : kUnclassifiedTagName),
+        ),
       ],
     );
   }

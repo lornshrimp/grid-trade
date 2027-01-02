@@ -19,6 +19,7 @@ import '../nav.dart';
 import '../theme/tokens.dart';
 import '../trade_colors.dart';
 import '../ui_settings.dart';
+import '../widgets/taxonomy_dialog.dart';
 import '../widgets/allocation_donut.dart';
 import '../widgets/freshness_bar.dart';
 import '../widgets/holding_detail_drawer.dart';
@@ -56,18 +57,24 @@ class _HoldingFilter {
   const _HoldingFilter({
     this.pnl = _PnlPreset.all,
     this.type = '',
+    this.tag = '',
     this.unlinkedOnly = false,
     this.heldOnly = true,
   });
 
   final _PnlPreset pnl;
   final String type; // '' = 全部类型；否则为 HoldingRow.typeLabel
+
+  /// v0.9.2 任务 2.4：'' = 全部赛道；否则为 tagId 或 [kUnclassifiedTagId]（未分类）。
+  final String tag;
   final bool unlinkedOnly;
   final bool heldOnly;
 
-  _HoldingFilter copyWith({_PnlPreset? pnl, String? type, bool? unlinkedOnly, bool? heldOnly}) => _HoldingFilter(
+  _HoldingFilter copyWith({_PnlPreset? pnl, String? type, String? tag, bool? unlinkedOnly, bool? heldOnly}) =>
+      _HoldingFilter(
         pnl: pnl ?? this.pnl,
         type: type ?? this.type,
+        tag: tag ?? this.tag,
         unlinkedOnly: unlinkedOnly ?? this.unlinkedOnly,
         heldOnly: heldOnly ?? this.heldOnly,
       );
@@ -75,6 +82,13 @@ class _HoldingFilter {
   bool match(HoldingRow h) {
     if (!pnl.match(h)) return false;
     if (type.isNotEmpty && h.typeLabel != type) return false;
+    if (tag.isNotEmpty) {
+      if (tag == kUnclassifiedTagId) {
+        if (h.tagId != null) return false;
+      } else if (h.tagId != tag) {
+        return false;
+      }
+    }
     if (unlinkedOnly && h.indexName.trim().isNotEmpty) return false;
     if (heldOnly && h.qty <= 0) return false;
     return true;
@@ -95,6 +109,7 @@ const List<_Col> _kCols = [
   _Col('code', '代码'),
   _Col('name', '名称'),
   _Col('type', '类型', hideable: true),
+  _Col('tag', '赛道', hideable: true),
   _Col('qty', '数量', numeric: true, sortable: true),
   _Col('avgCost', '成本价', numeric: true, hideable: true),
   _Col('price', '现价', numeric: true, hideable: true),
@@ -108,7 +123,9 @@ const List<_Col> _kCols = [
 ];
 
 /// 可隐藏的列（至少这些；核心列始终显示）。
-const List<String> kHideableHoldingColumns = ['type', 'avgCost', 'price', 'accounts', 'lastTrade'];
+/// v0.9.2 任务 2.4：新增 `tag`（赛道）列——仅配置了标签（hasTaxonomy）时出现在列菜单并默认可见；
+/// 隐藏状态与其它可隐藏列一样持久化在 `ui.holdings_columns`。
+const List<String> kHideableHoldingColumns = ['type', 'tag', 'avgCost', 'price', 'accounts', 'lastTrade'];
 
 /// 粘性子导航的段落顺序与标签。
 const List<(String, String)> _kSections = [
@@ -302,7 +319,7 @@ class _PortfolioPageState extends State<PortfolioPage> {
       case PortfolioTarget.decisionPage:
         _openDecisionDetail();
       case PortfolioTarget.taxonomy:
-        break; // Wave 1 占位：Wave 2.5 打开赛道与目标弹窗
+        _openTaxonomyDialog();
     }
   }
 
@@ -312,9 +329,26 @@ class _PortfolioPageState extends State<PortfolioPage> {
     });
   }
 
+  /// v0.9.2 任务 2.3：打开「赛道与目标」弹窗；保存成功后由弹窗返回文案，这里在弹窗关闭后显示顶部 toast。
+  /// （保存会 `revision++` 触发本页 `_load()` 重新拉取分类 / 目标与健康度。）
+  Future<void> _openTaxonomyDialog() async {
+    final msg = await showTaxonomyDialog(context, c, holdings: _view?.holdings);
+    if (msg == null || !mounted) return;
+    showTopToast(context, msg);
+  }
+
   /// 环形图扇区 / 图例点击：与下方明细行联动。
   void _onDonutSelect(AllocationSlice s) {
     final key = s.key;
+    if (key.startsWith('tag:')) {
+      final tagId = key.substring('tag:'.length);
+      setState(() {
+        _filter = _filter.copyWith(tag: _filter.tag == tagId ? '' : tagId);
+        _showAll = true;
+      });
+      _scrollToHoldingsLater();
+      return;
+    }
     if (key.startsWith('bucket:')) {
       final b = key.substring('bucket:'.length);
       final preset = switch (b) {
@@ -483,7 +517,13 @@ class _PortfolioPageState extends State<PortfolioPage> {
                   SectionHeader(
                     key: _keys['allocation'],
                     title: '资产分布',
-                    subtitle: '按类型、按指数、按盈亏、按账户看同一笔钱的分法。',
+                    subtitle: '按类型、按指数、按盈亏、按账户看同一笔钱的分法；配置赛道标签后可按赛道看目标偏离。',
+                    trailing: TextButton.icon(
+                      key: const Key('taxonomy-edit'),
+                      onPressed: _openTaxonomyDialog,
+                      icon: const Icon(Icons.category_outlined, size: 16),
+                      label: const Text('赛道与目标'),
+                    ),
                   ),
                   _panel(context, _allocationBody(context, view.allocation)),
                   const SizedBox(height: 24),
@@ -779,6 +819,33 @@ class _PortfolioPageState extends State<PortfolioPage> {
 
   // ────────── 资产分布 ──────────
 
+  /// 「按赛道」环形图切片：来自 `allocation.tags`（`buildTagAllocations` 结果，含恒列的未分类项），
+  /// 过滤 0 市值切片（去掉 0 值图例噪音）；`key = tag:<tagId>` 供 [_onDonutSelect] 设置赛道筛选。
+  static List<AllocationSlice> _tagSlices(PortfolioAllocation a) {
+    if (!a.hasTaxonomy) return const [];
+    final total = a.total;
+    return [
+      for (final t in a.tags)
+        if (t.marketValue > 0)
+          AllocationSlice(
+            key: 'tag:${t.tagId}',
+            label: t.name,
+            value: t.marketValue,
+            weight: total <= 0 ? 0 : t.marketValue / total,
+            count: t.count,
+          ),
+    ];
+  }
+
+  /// 「按赛道」空态：没有任何已归类持仓的市值（空仓，或全部持仓都未归类）。
+  static bool _isAllUnclassified(PortfolioAllocation a) {
+    if (a.tags.isEmpty) return true;
+    for (final t in a.tags) {
+      if (!t.isUnclassified && t.marketValue > 0) return false;
+    }
+    return true;
+  }
+
   Widget _allocationBody(BuildContext context, PortfolioAllocation a) {
     final tt = Theme.of(context).textTheme;
     final cs = Theme.of(context).colorScheme;
@@ -806,9 +873,21 @@ class _PortfolioPageState extends State<PortfolioPage> {
         AllocationChart(
           allocation: a,
           accounts: _accounts,
+          tagSlices: _tagSlices(a),
+          showTagDimension: a.hasTaxonomy,
           onSelect: _onDonutSelect,
           onSelectRest: () => setState(() => _showRestSlices = true),
         ),
+        // v0.9.2 需求 2.3：环形图「按赛道」空态提示——全部持仓未归类（未分类占 100%）或空仓（无任何切片）。
+        if (a.hasTaxonomy && _isAllUnclassified(a))
+          Padding(
+            key: const Key('tag-chart-empty'),
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(
+              '按赛道：未分类占 100%——还没有把持仓归到任何赛道，在上方「赛道与目标」里归类后可按赛道查看分布。',
+              style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+            ),
+          ),
         const SizedBox(height: 12),
         Text('类型明细', style: tt.titleSmall),
         for (final t in a.types)
@@ -1169,6 +1248,9 @@ class _PortfolioPageState extends State<PortfolioPage> {
     final tt = Theme.of(context).textTheme;
     final cs = Theme.of(context).colorScheme;
     final trade = context.trade;
+    // v0.9.2 任务 2.4：配置了标签（hasTaxonomy）才出现「赛道」列与赛道筛选项；无标签时与现状逐项一致。
+    // 有标签时「赛道」列默认可见（未在隐藏列集合中），可隐藏并持久化到 ui.holdings_columns。
+    final showTag = _view?.allocation.hasTaxonomy ?? false;
     Color? pnlColor(double? v) => trade.forValue(v);
 
     final types = <String>[];
@@ -1187,7 +1269,7 @@ class _PortfolioPageState extends State<PortfolioPage> {
 
     final cols = [
       for (final col in _kCols)
-        if (!_hiddenColumns.contains(col.id) || !col.hideable) col,
+        if ((showTag || col.id != 'tag') && (!_hiddenColumns.contains(col.id) || !col.hideable)) col,
     ];
     final sortColIndex = cols.indexWhere((c) => c.id == _sortKey);
 
@@ -1209,6 +1291,8 @@ class _PortfolioPageState extends State<PortfolioPage> {
           );
         case 'type':
           return DataCell(Text(h.typeLabel, style: tt.bodySmall));
+        case 'tag':
+          return DataCell(Text(h.tagName ?? kUnclassifiedTagName, style: tt.bodySmall));
         case 'qty':
           return DataCell(_numCell(fmtQty(h.qty), tt));
         case 'avgCost':
@@ -1324,6 +1408,17 @@ class _PortfolioPageState extends State<PortfolioPage> {
     final tt = Theme.of(context).textTheme;
     final cs = Theme.of(context).colorScheme;
     final f = _filter;
+    final hasTag = _view?.allocation.hasTaxonomy ?? false;
+    // 赛道下拉的可选项（有标签时）：全部赛道 / 各标签 / 未分类（恒列出）+ 当前筛选生效值。
+    final tagIds = <String>{
+      if (hasTag) ...{
+        for (final t in _view!.allocation.tags)
+          if (!t.isUnclassified) t.tagId,
+      },
+    };
+    final tagFilterValue = (!hasTag || f.tag.isEmpty || (!tagIds.contains(f.tag) && f.tag != kUnclassifiedTagId))
+        ? ''
+        : f.tag;
     final unlinkedCount = holdings.where((h) => h.indexName.trim().isEmpty).length;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1368,18 +1463,55 @@ class _PortfolioPageState extends State<PortfolioPage> {
                 _showAll = false;
               }),
             ),
+            if (hasTag)
+              SizedBox(
+                width: 170,
+                height: 40,
+                child: DropdownButtonFormField<String>(
+                  key: const Key('filter-tag'),
+                  initialValue: tagFilterValue,
+                  isExpanded: true,
+                  decoration: const InputDecoration(
+                    isDense: true,
+                    contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                    border: OutlineInputBorder(),
+                  ),
+                  style: tt.bodySmall?.copyWith(color: cs.onSurface),
+                  items: [
+                    const DropdownMenuItem<String>(
+                      value: '',
+                      child: Text('全部赛道', overflow: TextOverflow.ellipsis),
+                    ),
+                    for (final t in _view!.allocation.tags)
+                      if (!t.isUnclassified)
+                        DropdownMenuItem<String>(
+                          value: t.tagId,
+                          child: Text(t.name, overflow: TextOverflow.ellipsis),
+                        ),
+                    const DropdownMenuItem<String>(
+                      value: kUnclassifiedTagId,
+                      child: Text(kUnclassifiedTagName, overflow: TextOverflow.ellipsis),
+                    ),
+                  ],
+                  onChanged: (v) => setState(() {
+                    _filter = f.copyWith(tag: v ?? '');
+                    _showAll = false;
+                  }),
+                ),
+              ),
             PopupMenuButton<String>(
               key: const Key('holdings-columns-menu'),
               tooltip: '选择要显示或隐藏的列',
               onSelected: _toggleColumn,
               itemBuilder: (_) => [
                 for (final id in kHideableHoldingColumns)
-                  CheckedPopupMenuItem<String>(
-                    key: Key('col-toggle-$id'),
-                    value: id,
-                    checked: !_hiddenColumns.contains(id),
-                    child: Text(_kCols.firstWhere((c) => c.id == id).label),
-                  ),
+                  if (id != 'tag' || hasTag)
+                    CheckedPopupMenuItem<String>(
+                      key: Key('col-toggle-$id'),
+                      value: id,
+                      checked: !_hiddenColumns.contains(id),
+                      child: Text(_kCols.firstWhere((c) => c.id == id).label),
+                    ),
               ],
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
@@ -1409,6 +1541,7 @@ class _PortfolioPageState extends State<PortfolioPage> {
                 onSelected: (_) => setState(() {
                   _filter = _HoldingFilter(
                     pnl: f.pnl,
+                    tag: f.tag,
                     unlinkedOnly: f.unlinkedOnly,
                     heldOnly: f.heldOnly,
                   );
