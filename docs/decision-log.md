@@ -32,6 +32,10 @@
 | DEC-040 | 2027-01-02 | 设计 | 界面全量重设计采用 A「安静桌面」：主色 `#4475A7`、涨 `#B4541F`、预警 `#9C2B4E` | 推翻「保留种子色 `#1F5F8B` 只收敛 token」的小修方案；页底 `#F6F7F9`/卡面 `#FFFFFF`、字号 6 档（30/20/15/14/12/11）、圆角 3 档、间距 4 基线 6 档；首屏 460→约 320px；涨/正收益用赭石 `#B4541F`、预警用绛紫 `#9C2B4E` 解一红两义；暗色本轮不启用；视觉稿 Ardot `https://ardot.tencent.com/file/764588482904985` | 默认采用（待确认 Q1–Q3 后定稿） |
 | DEC-041 | 2027-01-02 | 设计 | `v0.10-cash-position` AC 3.1「组合页首屏与现状逐项一致」改为「信息项一致」 | 未配置现金时结论句、口径条、4 张主数字卡、更多指标展开区、资产分布、走势、健康度、持仓明细都在，**版式与配色按 v1.2 设计系统**；现金入口仍按 AC 放口径条旁 | 默认采用（待评估） |
 | DEC-042 | 2027-01-02 | 技术 | 视觉体系仍不用 `ThemeExtension`，token 常量 + `appTheme(Brightness)` + `UiScope` | 与 DEC-012 一致：不用 `ThemeExtension` 避免 `IndexedStack` 重建；token 放 `app/lib/src/theme/tokens.dart`，主题在 `appTheme()` 一处构造，`UiScope + AnimatedBuilder` 不变 | 默认采用（待评估） |
+| DEC-043 | 2027-01-02 | 设计 | V0 竞品研究落盘 + Ardot 不可用时走降级静态稿路径 | V0 写 `docs/design/competitor-ui-research.md`（8 家，无编造）；**Ardot 连接器不可用 → 走强制降级**：4 组 HTML+PNG 静态稿 + `SCREEN_SPEC.md`，显著标注「降级静态稿」，连接器恢复后回 Ardot 补画并重跑 V4 | 默认采用（待评估） |
+| DEC-044 | 2027-01-02 | 设计 | 界面规格书落盘位置与形态 | 新增 `docs/design/SCREEN_SPEC.md`（模板 11 节 + 状态矩阵 11 行 + 实测对比度表 + 交接清单），作为组合页唯一逐屏规格；`v1.2-design-system.md` 保留为设计系统，不合并 | 默认采用（待评估） |
+| DEC-045 | 2027-01-02 | 规划 | 承接 V0→V4 闭环与热修：新建 spec 还是重开 `v1.2-visual-system` | 新建 `.kiro/specs/v1.2-design-closure/` 三件套（7 项任务：4 文档完成 + Wave 4 三条热修未做）；`v1.2-visual-system` 保持 31 AC / 18 任务不动 | 默认采用（待评估） |
+| DEC-046 | 2027-01-02 | 设计 | V4 评审出的 3 条 P1 是否本轮一并改代码 | 本轮只交文档与 spec（用户请求为「竞品分析 + 更新界面设计方案 + spec 三件套」）；UI-01/02/04 登记为 `v1.2-design-closure` Wave 4 待做，UI-06（暗色）转 v1.3 | 默认采用（待评估） |
 
 ## DEC-001 自动开发定时任务补写 `v0.9.1` spec 三件套
 
@@ -697,3 +701,67 @@
 - 当前决定：A。
 - 状态：默认采用（待评估）
 - 影响范围与修改点：`app/lib/src/theme/`（新增）、`app/lib/main.dart`；`UiScope`/`UiSettings` 不动。
+
+## DEC-043 V0 竞品研究落盘；Ardot 不可用时走降级静态稿路径
+
+- 日期：2027-01-02
+- 阶段：设计
+- 来源：`docs/design/competitor-ui-research.md`、`docs/design/prototypes/`、`docs/design/SCREEN_SPEC.md`；`references/ardot-design-workflow.md` §4
+- 需要决定什么：专家团流程要求「V0 竞品研究（必做）→ 才能 V1 方向卡 / V3 设计图」，且本环境 Ardot 连接器不可用；是等连接器恢复、还是走降级路径把 V3 补上。
+- 为什么需要拍板：没有 V0 就没有「超越点 / 差异化」的依据；没有 V3 就只剩文字描述，无法评审结构。
+- 备选方案：
+  - A（采用）：**先落 V0**（5 家直接竞品 + 3 家隐性替代，全部标「是否实测=否」，推断处 `[assumption]` 并给验证方式，**不编造截图 / 评分 / 用户数字**）；**Ardot 不可用 → 走强制降级**：4 组 HTML+PNG 静态稿（1440×900，token 全用 v1.2 色值）+ `SCREEN_SPEC.md`，交付**显著标注**「Ardot 连接器不可用，本图为降级静态稿；连接器恢复后应回到 Ardot 补画正式设计稿」。
+  - B. 等 Ardot 恢复再出 V3：无静态稿、无逐屏规格，V4 无从评；且违反「V0 必做」。
+  - C. 用 ASCII 线框代替 V3：流程明令禁止。
+- 我的建议（默认执行）：A。
+- 当前决定：A。连接器恢复后：回 Ardot 补画正式稿 → 替换 `SCREEN_SPEC.md` §0 替代链接 → 重跑 V4（保留本次初查为「降级稿版」记录）。
+- 状态：默认采用（待评估）
+- 影响范围与修改点：新增 `docs/design/competitor-ui-research.md`、`docs/design/prototypes/*`（8 文件）、`docs/design/SCREEN_SPEC.md`；`docs/design/2027-01-02-direction.md` 追加 §7；`docs/design/v1.2-design-system.md` 补文首指引与 §8。无代码改动。
+
+## DEC-044 新增 `docs/design/SCREEN_SPEC.md` 作为逐屏规格
+
+- 日期：2027-01-02
+- 阶段：设计
+- 来源：`references/screen-design-spec-template.md`；`docs/design/SCREEN_SPEC.md`
+- 需要决定什么：`v1.2-design-system.md` 已有 token / 组件 / 线框，是否还需要逐屏规格、放哪。
+- 为什么需要拍板：实现与验收对「状态矩阵 / 文案 / 可测验收 / 对比度实测」各自理解；`docs/` 下还没有 `SCREEN_SPEC` 惯例。
+- 备选方案：
+  - A（采用）：新增 `docs/design/SCREEN_SPEC.md`（组合页 v1.2-r1，模板 11 节 + 状态矩阵 11 行 + 对比度实测表 + 交接清单），`v1.2-design-system.md` 仍是设计系统不合并。
+  - B. 把逐屏内容塞进 `v1.2-design-system.md`：单文件过长且职责混。
+  - C. 只写 `docs/ux-guidelines.md`：那是通则，不是逐屏规格。
+- 我的建议（默认执行）：A。
+- 当前决定：A。对比度表用纯 Python WCAG 公式对 `tokens.dart` 实测（发现 UI-01 两条 <4.5，已记入 `review-v1.2.md`）。
+- 状态：默认采用（待评估）
+- 影响范围与修改点：新增 `docs/design/SCREEN_SPEC.md`；`docs/design/v1.2-design-system.md` 文首加指引；无代码改动。
+
+## DEC-045 新建 `v1.2-design-closure` spec 承接 V0→V4 闭环与热修
+
+- 日期：2027-01-02
+- 阶段：规划
+- 来源：`.kiro/specs/v1.2-design-closure/{requirements,design,tasks}.md`、`docs/design/review-v1.2.md`
+- 需要决定什么：本轮「竞品分析 + 更新界面设计方案 + spec 三件套」里的 spec 三件套是**更新 `v1.2-visual-system`** 还是**新建一个**。
+- 为什么需要拍板：`v1.2-visual-system` 31 AC / 18 任务已全部 `[x]`；重开或改动它有回退已完成任务的风险，且新需求（V0 / V4 / 降级稿）与「外观重设计」不是同一件事。
+- 备选方案：
+  - A（采用）：**新建 `.kiro/specs/v1.2-design-closure/`**（7 项任务：Wave 0–3 文档 4/4 完成、Wave 4 三条热修待做）；`v1.2-visual-system` 保持 31 AC / 18 任务原样。
+  - B. 在 `v1.2-visual-system` 上追加需求 9–12：会把它从 18/18 变成未完成，`check_spec.py` 的「全部任务已勾选」结论丢失，历史交付被改。
+  - C. 不建 spec，只更新文档：违反用户「创建或更新相应 SPEC 三件套」的要求。
+- 我的建议（默认执行）：A。
+- 当前决定：A。`check_spec.py` 对 `v1.2-design-closure` 校验通过（23 条验收标准 / 15 个任务：已完成 11 / 未完成 4）。
+- 状态：默认采用（待评估）
+- 影响范围与修改点：新增 `.kiro/specs/v1.2-design-closure/` 三文件；`docs/decision-log.md`、`docs/handoff/`、`docs/README.md`、`AGENTS.md`、`CHANGELOG.md`、`.kiro/steering/structure.md`、`README.md` 同步。无代码改动。
+
+## DEC-046 V4 评审出的 3 条 P1 是否本轮一并改代码
+
+- 日期：2027-01-02
+- 阶段：设计 / 技术
+- 来源：`docs/design/review-v1.2.md`（UI-01 / UI-02 / UI-04）、`docs/design/SCREEN_SPEC.md` §9
+- 需要决定什么：评审发现 3 条可在 v1.2 范围内热修的 P1（买卖 chip 对比度 4.37/4.44、`circular(10)` 残余 8 处、减少动效未接线），本轮要不要顺手改掉。
+- 为什么需要拍板：用户本轮明确要的是「竞品分析 + 更新界面设计方案 + spec 三件套」，未要求改代码；擅自改代码会扩大本轮范围并触碰「每完成一批提交一次」的节奏。
+- 备选方案：
+  - A（采用）：**本轮只交文档与 spec**；三条 P1 登记为 `v1.2-design-closure` Wave 4 待做，并给出可执行改法（含色值方案与验证断言）；暗色（UI-06）转 v1.3。复验结论保持「初查不通过」并附复验计划。
+  - B. 本轮直接修三条并复验转绿：能更快通过，但超出用户本轮请求，且要改 `app/lib` 与测试。
+  - C. 只登记不安排：会失去追溯。
+- 我的建议（默认执行）：A；若用户同意，下一条消息即可做 Wave 4（4.1–4.4）。
+- 当前决定：A。
+- 状态：默认采用（待评估）
+- 影响范围与修改点：`docs/design/review-v1.2.md` §4「复验 1（计划）」行；`.kiro/specs/v1.2-design-closure/tasks.md` Wave 4 保持未 `[x]`。无代码改动。
