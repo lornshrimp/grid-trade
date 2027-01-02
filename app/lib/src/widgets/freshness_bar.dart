@@ -160,7 +160,14 @@ class _FreshnessBarState extends State<FreshnessBar> {
           children: [
             Icon(icon, size: 13, color: fg),
             const SizedBox(width: 4),
-            Text(item.summary, style: tt.bodySmall?.copyWith(color: fg, fontWeight: FontWeight.w600)),
+            Flexible(
+              child: Text(
+                item.summary,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: tt.bodySmall?.copyWith(color: fg, fontWeight: FontWeight.w600),
+              ),
+            ),
           ],
         ),
       ),

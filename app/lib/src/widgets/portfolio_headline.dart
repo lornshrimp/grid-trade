@@ -75,30 +75,34 @@ class PortfolioHeadline extends StatelessWidget {
       children: [
         Container(
           key: const Key('portfolio-headline'),
-          padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
           decoration: BoxDecoration(
             color: cs.surfaceContainerHighest,
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: BorderRadius.circular(8),
           ),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Icon(Icons.insights_outlined, size: 18, color: cs.primary),
-              const SizedBox(width: 10),
+              const SizedBox(width: 8),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
                       portfolioHeadlineText(s: s, h: health, busy: busy),
-                      style: tt.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+                      style: tt.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
                     const SizedBox(height: 2),
                     Text(
                       '数据到 ${fmtDate(s.asOf)}（上一持仓日 ${fmtDate(s.prevDate)}）'
                       '${s.staleTradingDays > 0 ? ' · 落后 ${s.staleTradingDays} 个交易日' : ''}'
                       ' · 未纳入现金与场外资产',
-                      style: tt.labelSmall?.copyWith(color: cs.onSurfaceVariant),
+                      style: tt.bodySmall,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ],
                 ),
@@ -106,10 +110,10 @@ class PortfolioHeadline extends StatelessWidget {
             ],
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 8),
         Wrap(
-          spacing: 12,
-          runSpacing: 12,
+          spacing: 8,
+          runSpacing: 8,
           children: [
             _MainKpi(
               key: const Key('headline-kpi-marketValue'),
@@ -170,11 +174,11 @@ class _MainKpi extends StatelessWidget {
     final tt = Theme.of(context).textTheme;
     final cs = Theme.of(context).colorScheme;
     final card = Container(
-      width: 210,
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+      width: 214,
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
       decoration: BoxDecoration(
         color: cs.surface,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(8),
         border: Border.all(color: cs.outlineVariant),
       ),
       child: Column(
@@ -189,17 +193,18 @@ class _MainKpi extends StatelessWidget {
               if (tooltip != null) Icon(Icons.info_outline, size: 12, color: cs.onSurfaceVariant),
             ],
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 2),
           Text(
             value,
-            style: tt.titleMedium?.copyWith(
-              fontWeight: FontWeight.w700,
-              color: valueColor,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: tt.displayLarge?.copyWith(
+              color: valueColor ?? cs.onSurface,
               fontFeatures: const [ui.FontFeature.tabularFigures()],
             ),
           ),
           if (sub != null)
-            Text(sub!, style: tt.labelSmall?.copyWith(color: cs.onSurfaceVariant), maxLines: 2, overflow: TextOverflow.ellipsis),
+            Text(sub!, style: tt.bodySmall, maxLines: 1, overflow: TextOverflow.ellipsis),
         ],
       ),
     );
@@ -257,8 +262,8 @@ class NextActionTile extends StatelessWidget {
           Expanded(
             child: Text(
               '先看这一项：${primary.text}',
-              style: tt.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
-              maxLines: 2,
+              style: tt.bodySmall?.copyWith(fontWeight: FontWeight.w600, color: cs.onSurface),
+              maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
           ),
@@ -276,7 +281,7 @@ class NextActionTile extends StatelessWidget {
         runSpacing: 8,
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          Text('体检没有需要处理的项，可以先看看细节：', style: tt.bodyMedium),
+          Text('体检没有需要处理的项，可以先看看细节：', style: tt.bodySmall?.copyWith(color: cs.onSurface)),
           OutlinedButton(
             key: const Key('next-action-health'),
             onPressed: () => onJump('health'),
@@ -293,30 +298,25 @@ class NextActionTile extends StatelessWidget {
 
     return Container(
       key: const Key('next-action-tile'),
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+      padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
       decoration: BoxDecoration(
         color: cs.surface,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(8),
         border: Border.all(color: cs.outlineVariant),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      child: Row(
         children: [
-          Row(
-            children: [
-              Icon(Icons.flag_outlined, size: 16, color: cs.primary),
-              const SizedBox(width: 6),
-              Text('下一步', style: tt.labelMedium?.copyWith(color: cs.primary, fontWeight: FontWeight.w700)),
-              if (signalText != null) ...[
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(signalText, style: tt.labelSmall?.copyWith(color: cs.onSurfaceVariant), overflow: TextOverflow.ellipsis),
-                ),
-              ],
-            ],
-          ),
-          const SizedBox(height: 8),
-          body,
+          Icon(Icons.flag_outlined, size: 16, color: cs.primary),
+          const SizedBox(width: 6),
+          Text('下一步', style: tt.labelSmall?.copyWith(color: cs.primary, fontWeight: FontWeight.w600)),
+          if (signalText != null) ...[
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(signalText, style: tt.bodySmall, overflow: TextOverflow.ellipsis),
+            ),
+          ],
+          const SizedBox(width: 8),
+          Flexible(child: body),
         ],
       ),
     );

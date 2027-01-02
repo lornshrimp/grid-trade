@@ -16,7 +16,7 @@ class SectionHeader extends StatelessWidget {
     final tt = Theme.of(context).textTheme;
     final cs = Theme.of(context).colorScheme;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
+      padding: const EdgeInsets.only(bottom: 8),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
@@ -25,9 +25,9 @@ class SectionHeader extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(title, style: tt.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+                Text(title, style: tt.titleMedium),
                 if (subtitle != null)
-                  Text(subtitle!, style: tt.labelSmall?.copyWith(color: cs.onSurfaceVariant)),
+                  Text(subtitle!, style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
               ],
             ),
           ),

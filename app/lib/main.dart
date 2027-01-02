@@ -403,48 +403,88 @@ class _AppShellState extends State<AppShell> {
           return Scaffold(
             body: Row(
               children: [
-                NavigationRail(
-                  selectedIndex: _index,
-                  onDestinationSelected: (i) => setState(() => _index = i),
-                  // 6 个入口：窗口不够高时只给选中项显示文字，避免标签被挤成两行/溢出。
-                  labelType: constraints.maxHeight >= 720
-                      ? NavigationRailLabelType.all
-                      : NavigationRailLabelType.selected,
-                  leading: const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 12),
-                    child: Icon(Icons.grid_on, size: 32),
+                // v1.2（需求 4.1–4.3）：68px 细栏、白底、右侧 1px border、选中左 3px primary 指示条；
+                // 仍是 NavigationRail，6 项顺序与快捷键不变。
+                Container(
+                  width: 68,
+                  decoration: const BoxDecoration(
+                    color: V2Colors.surface,
+                    border: Border(right: BorderSide(color: V2Colors.border)),
                   ),
-                  trailing: Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Tooltip(
-                          message: widget.dbPath ?? '',
-                          child: const Icon(Icons.storage, size: 18, color: V2Colors.textSecondary),
-                        ),
-                        IconButton(
-                          tooltip: '关于 $kAppName',
-                          iconSize: 18,
-                          visualDensity: VisualDensity.compact,
-                          icon: const Icon(Icons.info_outline, color: V2Colors.textSecondary),
-                          onPressed: () => Navigator.of(context).push(
-                            MaterialPageRoute<void>(builder: (_) => AboutPage(dbPath: widget.dbPath)),
-                          ),
-                        ),
-                        Text(kAppVersionLabel, style: Theme.of(context).textTheme.labelSmall?.copyWith(color: V2Colors.textSecondary)),
-                      ],
-                    ),
-                  ),
-                  destinations: [
-                    for (final d in _destinations)
-                      NavigationRailDestination(
-                        icon: Icon(d.icon),
-                        label: Text(d.label),
+                  child: Column(
+                    children: [
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 12),
+                        child: Icon(Icons.grid_on, size: 28, color: V2Colors.primary),
                       ),
-                  ],
+                      Expanded(
+                        child: NavigationRail(
+                          backgroundColor: V2Colors.surface,
+                          selectedIndex: _index,
+                          onDestinationSelected: (i) => setState(() => _index = i),
+                          // 6 个入口：窗口不够高时只给选中项显示文字，避免标签被挤成两行/溢出。
+                          labelType: constraints.maxHeight >= 720
+                              ? NavigationRailLabelType.all
+                              : NavigationRailLabelType.selected,
+                          minWidth: 68,
+                          minExtendedWidth: 68,
+                          selectedIconTheme: const IconThemeData(size: 20, color: V2Colors.primary),
+                          unselectedIconTheme:
+                              const IconThemeData(size: 20, color: V2Colors.textSecondary),
+                          selectedLabelTextStyle: const TextStyle(
+                            fontSize: V2Type.label,
+                            fontWeight: FontWeight.w600,
+                            color: V2Colors.primary,
+                            fontFamilyFallback: kV2FontFallback,
+                          ),
+                          unselectedLabelTextStyle: const TextStyle(
+                            fontSize: V2Type.label,
+                            fontWeight: FontWeight.w600,
+                            color: V2Colors.textSecondary,
+                            fontFamilyFallback: kV2FontFallback,
+                          ),
+                          indicatorColor: V2Colors.primary.withValues(alpha: 0.10),
+                          indicatorShape: const RoundedRectangleBorder(
+                            borderRadius: BorderRadius.all(Radius.circular(V2Radius.sm)),
+                          ),
+                          destinations: [
+                            for (final d in _destinations)
+                              NavigationRailDestination(
+                                icon: Icon(d.icon, size: 20),
+                                label: Text(d.label),
+                              ),
+                          ],
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Tooltip(
+                              message: widget.dbPath ?? '',
+                              child: const Icon(Icons.storage, size: 18, color: V2Colors.textSecondary),
+                            ),
+                            IconButton(
+                              tooltip: '关于 $kAppName',
+                              iconSize: 18,
+                              visualDensity: VisualDensity.compact,
+                              icon: const Icon(Icons.info_outline, color: V2Colors.textSecondary),
+                              onPressed: () => Navigator.of(context).push(
+                                MaterialPageRoute<void>(builder: (_) => AboutPage(dbPath: widget.dbPath)),
+                              ),
+                            ),
+                            Text(kAppVersionLabel,
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .labelSmall
+                                    ?.copyWith(color: V2Colors.textSecondary)),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-                const VerticalDivider(width: 1),
                 Expanded(
                   child: Column(
                     children: [

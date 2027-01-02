@@ -857,6 +857,9 @@ class _DataPageState extends State<DataPage> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('数据管理'),
+        centerTitle: false,
+        toolbarHeight: 56,
+        titleTextStyle: Theme.of(context).textTheme.headlineSmall,
         actions: [IconButton(tooltip: '刷新', onPressed: _reload, icon: const Icon(Icons.refresh))],
       ),
       body: FutureBuilder<_DataPageData>(

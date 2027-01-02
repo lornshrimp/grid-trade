@@ -78,4 +78,5 @@ abstract final class StatusColors {
 
   /// 中性信息（蓝）。
   static const Color infoFg = Color(0xFF1565C0);
+  static const Color infoBg = Color(0xFFE3F2FD);
 }

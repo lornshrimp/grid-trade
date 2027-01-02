@@ -18,6 +18,7 @@ import '../widgets/freshness_bar.dart';
 import '../widgets/index_link_dialog.dart';
 import '../widgets/info_tip.dart';
 import '../widgets/manual_trade_dialog.dart';
+import '../widgets/empty_state.dart';
 import '../widgets/portfolio_snapshot_bar.dart';
 import '../widgets/top_toast.dart';
 import '../ui_error.dart';
@@ -639,50 +640,47 @@ class _DashboardPageState extends State<DashboardPage> {
   }
 
   Widget _emptyView(BuildContext context, {required bool noDecisionData}) {
-    final tt = Theme.of(context).textTheme;
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.inbox_outlined, size: 56),
-            const SizedBox(height: 12),
-            Text(noDecisionData ? '还没有决策数据' : '当前追踪的标的还没有决策数据'),
-            const SizedBox(height: 8),
-            Text(
-              noDecisionData
-                  ? '还没有决策数据。任选一种开始：\n'
-                      '① 点下方「添加标的」搜几只你关注的票 —— 不需要任何文件就能出决策；\n'
-                      '② 有交易记录想贴合实际持仓：到「数据管理」导入 Excel（可用模板）；\n'
-                      '③ 想先看效果：到「数据管理」点「一键体验」，用 3 只常见 ETF 跑一遍。\n'
-                      '行情与交易日历由公开行情接口自动获取，无需导入。'
-                  : '只有「追踪中」的标的才会生成阈值与决策。请点右上角「添加标的」搜索关注标的，'
-                      '或到「数据管理」同步行情并重新计算。',
-              style: tt.bodySmall,
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 14),
-            Wrap(
-              spacing: 12,
-              runSpacing: 8,
-              alignment: WrapAlignment.center,
-              children: [
-                FilledButton.icon(
-                  onPressed: _openAddDialog,
-                  icon: const Icon(Icons.add, size: 18),
-                  label: const Text('添加标的'),
-                ),
-                if (widget.onOpenPage != null)
-                  OutlinedButton.icon(
-                    onPressed: () => widget.onOpenPage!(NavPage.data),
-                    icon: const Icon(Icons.storage_outlined, size: 18),
-                    label: const Text('去数据管理（导入交易流水 / 同步并计算）'),
-                  ),
-              ],
-            ),
-          ],
+    final message = noDecisionData
+        ? '还没有决策数据。任选一种开始：\n'
+            '① 点下方「添加标的」搜几只你关注的票 —— 不需要任何文件就能出决策；\n'
+            '② 有交易记录想贴合实际持仓：到「数据管理」导入 Excel（可用模板）；\n'
+            '③ 想先看效果：到「数据管理」点「一键体验」，用 3 只常见 ETF 跑一遍。\n'
+            '行情与交易日历由公开行情接口自动获取，无需导入。'
+        : '只有「追踪中」的标的才会生成阈值与决策。请点右上角「添加标的」搜索关注标的，'
+            '或到「数据管理」同步行情并重新计算。';
+    final title = noDecisionData ? '还没有决策数据' : '当前追踪的标的还没有决策数据';
+    if (widget.onOpenPage == null) {
+      return EmptyState(
+        icon: Icons.inbox_outlined,
+        title: title,
+        message: message,
+        action: FilledButton.icon(
+          onPressed: _openAddDialog,
+          icon: const Icon(Icons.add, size: 18),
+          label: const Text('添加标的'),
         ),
+      );
+    }
+    return EmptyState(
+      icon: Icons.inbox_outlined,
+      title: title,
+      message: '$message\n\n或点下方按钮直达「数据管理」：',
+      action: Wrap(
+        spacing: 12,
+        runSpacing: 8,
+        alignment: WrapAlignment.center,
+        children: [
+          FilledButton.icon(
+            onPressed: _openAddDialog,
+            icon: const Icon(Icons.add, size: 18),
+            label: const Text('添加标的'),
+          ),
+          OutlinedButton.icon(
+            onPressed: () => widget.onOpenPage!(NavPage.data),
+            icon: const Icon(Icons.storage_outlined, size: 18),
+            label: const Text('去数据管理（导入交易流水 / 同步并计算）'),
+          ),
+        ],
       ),
     );
   }

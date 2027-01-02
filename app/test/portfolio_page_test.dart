@@ -139,7 +139,11 @@ void main() {
     // 健康度：分项 + 计数概览（不出综合分）
     await _scrollTo(tester, find.text('健康度体检'));
     expect(find.text('健康度体检'), findsOneWidget);
-    expect(find.text('2 预警 · 1 留意 · 4 良好 · 1 待补数据'), findsOneWidget);
+    // v1.2：计数概览改为 StatPill 逐枚显示（soft 底 + 语义色），四项各一枚
+    expect(find.text('2 预警'), findsOneWidget);
+    expect(find.text('1 留意'), findsOneWidget);
+    expect(find.text('4 良好'), findsOneWidget);
+    expect(find.text('1 待补数据'), findsOneWidget);
     expect(find.text('单一集中度'), findsOneWidget);
     await _scrollTo(tester, find.text('指数关联覆盖'));
     expect(find.text('指数关联覆盖'), findsOneWidget);
@@ -317,7 +321,10 @@ void main() {
     expect(find.text('估值分位'), findsOneWidget);
     expect(find.text('V 0.35（3/3 只有估值）'), findsOneWidget);
     expect(find.textContaining('≥ 0.50 良好（低估）'), findsOneWidget);
-    expect(find.text('2 预警 · 1 留意 · 5 良好'), findsOneWidget);
+    // v1.2：计数概览改为 StatPill 逐枚显示
+    expect(find.text('2 预警'), findsOneWidget);
+    expect(find.text('1 留意'), findsOneWidget);
+    expect(find.text('5 良好'), findsOneWidget);
 
     // 建议动作 chip：估值加权 V 偏高 → 点它跳数据管理
     final chip = find.text('估值加权 V=0.35 偏高（3/3 只有估值），去核对或补录估值');

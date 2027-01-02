@@ -13,6 +13,7 @@ import '../nav.dart';
 import '../theme/tokens.dart';
 import '../trade_colors.dart';
 import '../ui_settings.dart';
+import '../widgets/empty_state.dart';
 import '../widgets/portfolio_snapshot_bar.dart';
 import '../widgets/top_toast.dart';
 import '../ui_error.dart';
@@ -185,6 +186,9 @@ class _BriefPageState extends State<BriefPage> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('盘后简报'),
+        centerTitle: false,
+        toolbarHeight: 56,
+        titleTextStyle: Theme.of(context).textTheme.headlineSmall,
         actions: [
           IconButton(tooltip: '刷新', onPressed: _reload, icon: const Icon(Icons.refresh)),
         ],
@@ -433,58 +437,54 @@ class _BriefPageState extends State<BriefPage> {
   }
 
   Widget _empty(BuildContext context, BriefSummary s) {
-    final tt = Theme.of(context).textTheme;
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.article_outlined, size: 56),
-            const SizedBox(height: 12),
-            Text(s.date == null ? '还没有决策数据，无法生成盘后简报' : '${s.date} 没有需要执行的动作'),
-            const SizedBox(height: 8),
-            Text(
-              s.date == null
-                  ? '盘后简报依赖已计算好的决策：先到「数据管理」导入交易流水 → 同步行情并计算，再回到这里查看明日动作。'
-                  : '当日 ${s.totalTracked} 只追踪标的都不需要调整（没有买卖委托量，也没有建底仓）。',
-              style: tt.bodySmall,
-              textAlign: TextAlign.center,
-            ),
-            if (s.date == null && widget.onOpenPage != null) ...[
-              const SizedBox(height: 14),
-              Wrap(
-                spacing: 12,
-                runSpacing: 8,
-                alignment: WrapAlignment.center,
-                children: [
-                  FilledButton.icon(
-                    onPressed: () => widget.onOpenPage!(NavPage.data),
-                    icon: const Icon(Icons.cloud_download_outlined, size: 18),
-                    label: const Text('去数据管理（同步并计算）'),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: () => widget.onOpenPage!(NavPage.data),
-                    icon: const Icon(Icons.health_and_safety_outlined, size: 18),
-                    label: const Text('查看数据体检'),
-                  ),
-                ],
-              ),
-            ],
-            if (s.date != null && !s.hasRealActions && !_showAll) ...[
-              const SizedBox(height: 14),
-              OutlinedButton.icon(
-                onPressed: () {
-                  setState(() => _showAll = true);
-                  _reload();
-                },
-                icon: const Icon(Icons.visibility_outlined, size: 18),
-                label: const Text('显示全部（含无需动作）'),
-              ),
-            ],
-          ],
-        ),
-      ),
+    // 空态：沿用统一 EmptyState 的视觉（icon 32 + titleMedium + bodySmall），
+    // 但这里需要两个并列按钮（去同步 / 查看体检、显示全部），所以按钮区在 EmptyState 下方自建。
+    Widget? secondary;
+    if (s.date == null && widget.onOpenPage != null) {
+      secondary = Wrap(
+        spacing: 12,
+        runSpacing: 8,
+        alignment: WrapAlignment.center,
+        children: [
+          FilledButton.icon(
+            onPressed: () => widget.onOpenPage!(NavPage.data),
+            icon: const Icon(Icons.cloud_download_outlined, size: 18),
+            label: const Text('去数据管理（同步并计算）'),
+          ),
+          OutlinedButton.icon(
+            onPressed: () => widget.onOpenPage!(NavPage.data),
+            icon: const Icon(Icons.health_and_safety_outlined, size: 18),
+            label: const Text('查看数据体检'),
+          ),
+        ],
+      );
+    } else if (s.date != null && !s.hasRealActions && !_showAll) {
+      secondary = OutlinedButton.icon(
+        onPressed: () {
+          setState(() => _showAll = true);
+          _reload();
+        },
+        icon: const Icon(Icons.visibility_outlined, size: 18),
+        label: const Text('显示全部（含无需动作）'),
+      );
+    }
+    final action = secondary;
+    if (action == null) {
+      return EmptyState(
+        icon: Icons.article_outlined,
+        title: s.date == null ? '还没有决策数据，无法生成盘后简报' : '${s.date} 没有需要执行的动作',
+        message: s.date == null
+            ? '盘后简报依赖已计算好的决策：先到「数据管理」导入交易流水 → 同步行情并计算，再回到这里查看明日动作。'
+            : '当日 ${s.totalTracked} 只追踪标的都不需要调整（没有买卖委托量，也没有建底仓）。',
+      );
+    }
+    return EmptyState(
+      icon: Icons.article_outlined,
+      title: s.date == null ? '还没有决策数据，无法生成盘后简报' : '${s.date} 没有需要执行的动作',
+      message: s.date == null
+          ? '盘后简报依赖已计算好的决策：先到「数据管理」导入交易流水 → 同步行情并计算，再回到这里查看明日动作。'
+          : '当日 ${s.totalTracked} 只追踪标的都不需要调整（没有买卖委托量，也没有建底仓）。',
+      action: action,
     );
   }
 }

@@ -456,6 +456,9 @@ class _BacktestPageState extends State<BacktestPage> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('回测'),
+        centerTitle: false,
+        toolbarHeight: 56,
+        titleTextStyle: Theme.of(context).textTheme.headlineSmall,
         actions: [
           if (canPop)
             Padding(

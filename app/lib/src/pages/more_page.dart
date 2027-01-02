@@ -47,7 +47,7 @@ class _MorePageState extends State<MorePage> {
     final tt = Theme.of(context).textTheme;
     final ui = context.uiSettingsOrNull;
     return Scaffold(
-      appBar: AppBar(title: const Text('更多')),
+      appBar: AppBar(title: const Text('更多'), centerTitle: false, toolbarHeight: 56, titleTextStyle: Theme.of(context).textTheme.headlineSmall),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
         children: [

@@ -21,7 +21,9 @@ import '../widgets/freshness_bar.dart';
 import '../widgets/holding_detail_drawer.dart';
 import '../widgets/index_link_batch_dialog.dart';
 import '../widgets/index_link_dialog.dart';
+import '../widgets/empty_state.dart';
 import '../widgets/line_chart.dart';
+import '../widgets/stat_pill.dart';
 import '../widgets/portfolio_headline.dart';
 import '../widgets/section_header.dart';
 import '../widgets/sync_menu_button.dart';
@@ -349,6 +351,9 @@ class _PortfolioPageState extends State<PortfolioPage> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('投资组合'),
+        centerTitle: false,
+        toolbarHeight: 56,
+        titleTextStyle: Theme.of(context).textTheme.headlineSmall,
         actions: [
           // v1.0 单一同步入口：主按钮「同步行情并计算」+ 四档菜单（只刷新本页 / 只检查交易流水 / 全量重算）。
           SyncMenuButton(controller: c, scope: '投资组合', onRefreshPage: _load, compact: narrow),
@@ -393,24 +398,27 @@ class _PortfolioPageState extends State<PortfolioPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  FreshnessBar(controller: c, scope: '投资组合', onRefreshPage: _load, compact: true),
-                  const SizedBox(height: 8),
                   PortfolioHeadline(
                     snapshot: view.snapshot,
                     health: view.health,
                     changes: view.changes,
                     busy: c.busy,
                   ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 8),
                   NextActionTile(
                     health: view.health,
                     onTarget: _handleTarget,
                     onJump: (id) => _jumpTo(id),
                   ),
-                  const SizedBox(height: 10),
+                  // v1.2 首屏预算（≤ 370px）：新鲜度条 + 「更多指标 / 口径自检」合成一行，
+                  // 高度与主数字并排，而不是各占一行。
                   Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
                     children: [
+                      Expanded(
+                        child: FreshnessBar(
+                            controller: c, scope: '投资组合', onRefreshPage: _load, compact: true),
+                      ),
+                      const SizedBox(width: 8),
                       TextButton.icon(
                         key: const Key('kpi-more-toggle'),
                         onPressed: () => setState(() => _showMoreKpi = !_showMoreKpi),
@@ -451,22 +459,16 @@ class _PortfolioPageState extends State<PortfolioPage> {
                     key: _keys['health'],
                     title: '健康度体检',
                     subtitle: '分项红黄绿 + 计数概览，不给综合分；阈值可按自己的习惯调整。',
-                    trailing: Text(
-                      view.health.summary,
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: Theme.of(context).colorScheme.onSurfaceVariant,
-                          ),
-                    ),
                   ),
                   _panel(context, _healthBody(context, view.health)),
-                  const SizedBox(height: 18),
+                  const SizedBox(height: 24),
                   SectionHeader(
                     key: _keys['allocation'],
                     title: '资产分布',
                     subtitle: '按类型、按指数、按盈亏、按账户看同一笔钱的分法。',
                   ),
                   _panel(context, _allocationBody(context, view.allocation)),
-                  const SizedBox(height: 18),
+                  const SizedBox(height: 24),
                   SectionHeader(
                     key: _keys['history'],
                     title: '组合走势与回撤',
@@ -484,14 +486,14 @@ class _PortfolioPageState extends State<PortfolioPage> {
                     ),
                   ),
                   _panel(context, _historyBody(context, view.history)),
-                  const SizedBox(height: 18),
+                  const SizedBox(height: 24),
                   SectionHeader(
                     key: _keys['changes'],
                     title: '今日变化与关注',
                     subtitle: '今天变在哪、成交了什么、有没有需要看一眼的（不是买卖信号）。',
                   ),
                   _panel(context, _changesBody(context, view.changes)),
-                  const SizedBox(height: 18),
+                  const SizedBox(height: 24),
                   SectionHeader(
                     key: _keys['holdings'],
                     title: '持仓明细',
@@ -510,10 +512,10 @@ class _PortfolioPageState extends State<PortfolioPage> {
   Widget _panel(BuildContext context, Widget child) {
     final cs = Theme.of(context).colorScheme;
     return Container(
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: cs.surface,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(8),
         border: Border.all(color: cs.outlineVariant),
       ),
       child: child,
@@ -523,42 +525,15 @@ class _PortfolioPageState extends State<PortfolioPage> {
   // ────────── 空态 ──────────
 
   Widget _empty(BuildContext context) {
-    final tt = Theme.of(context).textTheme;
-    final cs = Theme.of(context).colorScheme;
-    return Center(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.pie_chart_outline, size: 48, color: cs.primary),
-            const SizedBox(height: 12),
-            Text('这里会显示你的持仓总市值、成本与分布', style: tt.titleMedium, textAlign: TextAlign.center),
-            const SizedBox(height: 8),
-            Text(
-              '还没有持仓数据：先在「数据管理」导入交易流水（或一键体验），再同步行情并计算；'
-              '之后每次打开软件会自动检查一次交易流水，也可随时点本页右上角「同步行情并计算」。',
-              style: tt.bodySmall,
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 16),
-            Wrap(
-              spacing: 12,
-              children: [
-                FilledButton.icon(
-                  onPressed: () => _go(NavPage.data),
-                  icon: const Icon(Icons.storage_outlined),
-                  label: const Text('去数据管理'),
-                ),
-                OutlinedButton.icon(
-                  onPressed: c.busy ? null : () => c.syncAndCalc(),
-                  icon: const Icon(Icons.sync),
-                  label: const Text('同步行情并计算'),
-                ),
-              ],
-            ),
-          ],
-        ),
+    return EmptyState(
+      icon: Icons.pie_chart_outline,
+      title: '这里会显示你的持仓总市值、成本与分布',
+      message: '还没有持仓数据：先在「数据管理」导入交易流水（或一键体验），再同步行情并计算；'
+          '之后每次打开软件会自动检查一次交易流水，也可随时点本页右上角「同步行情并计算」。',
+      action: FilledButton.icon(
+        onPressed: () => _go(NavPage.data),
+        icon: const Icon(Icons.storage_outlined),
+        label: const Text('去数据管理'),
       ),
     );
   }
@@ -658,9 +633,22 @@ class _PortfolioPageState extends State<PortfolioPage> {
   // ────────── 健康度 ──────────
 
   Widget _healthBody(BuildContext context, PortfolioHealth h) {
+    final pills = <Widget>[
+      if (h.alertCount > 0) StatPill(label: '${h.alertCount} 预警', tone: StatTone.warn),
+      if (h.watchCount > 0) StatPill(label: '${h.watchCount} 留意', tone: StatTone.watch),
+      if (h.goodCount > 0) StatPill(label: '${h.goodCount} 良好', tone: StatTone.good),
+      if (h.missingCount > 0) StatPill(label: '${h.missingCount} 待补数据', tone: StatTone.neutral),
+    ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        Wrap(
+          key: const Key('health-summary'),
+          spacing: 8,
+          runSpacing: 8,
+          children: pills.isEmpty ? [const StatPill(label: '暂无检查结果')] : pills,
+        ),
+        const SizedBox(height: 8),
         if (h.suggestions.isNotEmpty) ...[
           Wrap(
             spacing: 8,
@@ -710,10 +698,12 @@ class _PortfolioPageState extends State<PortfolioPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 2,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       Text(check.title, style: tt.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
-                      const SizedBox(width: 8),
                       Text(check.valueText, style: tt.bodyMedium),
                     ],
                   ),

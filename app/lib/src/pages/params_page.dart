@@ -150,7 +150,7 @@ class _ParamsPageState extends State<ParamsPage> {
   Widget build(BuildContext context) {
     final tt = Theme.of(context).textTheme;
     return Scaffold(
-      appBar: AppBar(title: const Text('参数')),
+      appBar: AppBar(title: const Text('参数'), centerTitle: false, toolbarHeight: 56, titleTextStyle: Theme.of(context).textTheme.headlineSmall),
       body: FutureBuilder<void>(
         future: _init,
         builder: (context, snap) {

@@ -62,6 +62,9 @@ class _DecisionPageState extends State<DecisionPage> with SingleTickerProviderSt
     return Scaffold(
       appBar: AppBar(
         title: const Text('决策'),
+        centerTitle: false,
+        toolbarHeight: 56,
+        titleTextStyle: Theme.of(context).textTheme.headlineSmall,
         actions: [
           SyncMenuButton(controller: widget.controller, scope: '决策'),
           const SizedBox(width: 6),

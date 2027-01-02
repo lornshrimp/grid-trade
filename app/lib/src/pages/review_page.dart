@@ -8,6 +8,7 @@ import '../format.dart';
 import '../theme/tokens.dart';
 import '../trade_colors.dart';
 import '../ui_settings.dart';
+import '../widgets/empty_state.dart';
 import '../widgets/line_chart.dart';
 import '../widgets/top_toast.dart';
 import '../ui_error.dart';
@@ -384,7 +385,14 @@ class _ReviewPageState extends State<ReviewPage> {
     final tt = Theme.of(context).textTheme;
     return DefaultTabController(
       length: 5,
-      child: Column(
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('复盘'),
+          centerTitle: false,
+          toolbarHeight: 56,
+          titleTextStyle: Theme.of(context).textTheme.headlineSmall,
+        ),
+        body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
@@ -532,11 +540,12 @@ class _ReviewPageState extends State<ReviewPage> {
             ),
           ),
         ],
+        ),
       ),
     );
   }
 
-  Widget _empty(String text) => Center(child: Text(text, style: Theme.of(context).textTheme.bodyMedium));
+  Widget _empty(String text) => EmptyState(icon: Icons.inbox_outlined, title: text);
 
   Widget _tableWrap(BuildContext context, Widget child) => SingleChildScrollView(
         padding: const EdgeInsets.all(12),
