@@ -42,7 +42,8 @@
 - `packages/data`: `dart analyze lib test` → No issues found!；`dart test test/taxonomy_test.dart test/portfolio_queries_test.dart` → **+71 passed**（42 + 29，其中 8 条为本轮追加）；`dart test` 全量 → **318 passed / 3 skipped**。
 - `app`: `flutter analyze` → 0 issues；`flutter test` → **192 passed**（含暗色与导航测试，未受 1 行占位影响）。
 - `schemaVersion` 与 `pubspec*` 未改；`tables.dart` 未改；无新增依赖。
-- QA 追溯矩阵：需求 1.1–1.4、2.1–2.5、3.1、3.4、3.5、5.1–5.3 均有用例覆盖；无 P0 / P1；1 条 P2（D-1：全部持仓已归类时 `tags` 不含「未分类」项，属口径确认，不影响 1.x 勾选）。
+- QA 追溯矩阵：需求 1.1–1.4、2.1–2.5、3.1、3.4、3.5、5.1–5.3 均有用例覆盖；无 P0 / P1；1 条 P2（D-1）已由架构师裁决为「未分类项恒列」并按裁决修复。
+- D-1 修复后复跑：`dart analyze lib test` 0 issue；`dart test test/taxonomy_test.dart test/portfolio_queries_test.dart` → **72 passed**（taxonomy 43 + queries 29；新增「全部持仓已归类：未分类项恒列」断言与全归类场景断言）。
 
 ## 3. 安全审计闸门
 
@@ -59,7 +60,8 @@
 ## 5. 待办 / 需用户决策
 
 - D-09（已按建议执行，待用户复核）：① Wave 1 碰 app 一行（枚举占位）；② 目标偏离建议追加到末尾、不截断。
-- D-1（P2，口径确认）：全部持仓均已归类时，`PortfolioAllocation.tags` 是否仍列「未分类 0%」项？当前按「不列」实现；若需恒列，改 `buildTagAllocations` 1 处 + 1 条断言。
+- D-1（P2，已关闭）：架构师裁决「未分类项恒列」（需求 2.4「总是列出」）→ 已改 `buildTagAllocations`（`hasTaxonomy && holdings 非空` 时恒含 `__unclassified__` 项，全归类时 count 0 / weight 0 / level missing、排末尾、不参与偏离与建议）+ 2 条断言；QA 回归中。
+- Wave 2 契约（架构师）：`hasTaxonomy` 表示「配置了标签」，`tags` 表示「有可展示聚合」——空仓时 `hasTaxonomy=true && tags.isEmpty` 合法；2.3 环形图「按赛道」段显示条件取 `hasTaxonomy && tags.isNotEmpty`（「未分类 100%」空态只针对有持仓且全未归类）；2.4 持仓表「赛道」列与筛选取 `hasTaxonomy`；环形图切片按 `marketValue > 0` 过滤去 0 值图例噪音；持仓表「未分类」筛选项恒列出。
 - 另：`v0.10-cash-position` 仍剩 3.2 文档与台账收尾（8/9）。
 - 文档同步（`docs/07`、`docs/12`、`docs/decision-log.md` DEC-030、`README`、`CHANGELOG`、`AGENTS`）属 3.2，本轮未动（Wave 1 范围内不含）。
 

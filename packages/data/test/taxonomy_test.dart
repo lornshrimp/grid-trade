@@ -580,6 +580,28 @@ void main() {
         expect(e.weight, 0);
       }
     });
+
+    test('全部持仓已归类：未分类项恒列（0 值、排末尾、不参与偏离）', () {
+      final out = buildTagAllocations(
+        [
+          _holding('510300', marketValue: 60000),
+          _holding('600000', marketValue: 40000),
+        ],
+        totalMarketValue: 100000,
+        settings: _settings(),
+      );
+      // 3 个标签 + 未分类项恒列。
+      expect(out.length, 4);
+      final un = out.firstWhere((e) => e.tagId == kUnclassifiedTagId);
+      expect(un.count, 0);
+      expect(un.weight, 0);
+      expect(un.level, TargetDeviationLevel.missing);
+      expect(un.deviationPp, isNull);
+      expect(out.last.tagId, kUnclassifiedTagId);
+      // 守恒：所有项（含 0 值未分类）之和仍等于总市值。
+      final sum = out.fold<double>(0, (s, e) => s + e.marketValue);
+      expect((sum - 100000).abs(), lessThanOrEqualTo(0.01));
+    });
   });
 
   group('classifyTargetDeviation 分档边界', () {

@@ -441,11 +441,17 @@ List<TagAllocation> buildTagAllocations(
   final nameOf = {for (final t in tags) t.id: t.name};
 
   // 每个标签都出项（含 0 市值，目标 0 实际 0 也需要它来判等级）；
-  // 未分类项只在确实有未归类持仓时加入。
-  final mv = <String, double>{for (final t in tags) t.id: 0};
-  final count = <String, int>{for (final t in tags) t.id: 0};
-  final order = <String>[for (final t in tags) t.id];
-  var addUnclassified = false;
+  // 未分类项恒列（无未归类持仓时 weight 0 / count 0；空持仓早退不列幽灵项）——
+  // 需求 2.4「『未分类』作为一项单独统计（实际占比总是列出）」。
+  final mv = <String, double>{
+    for (final t in tags) t.id: 0,
+    kUnclassifiedTagId: 0,
+  };
+  final count = <String, int>{
+    for (final t in tags) t.id: 0,
+    kUnclassifiedTagId: 0,
+  };
+  final order = <String>[for (final t in tags) t.id, kUnclassifiedTagId];
 
   void add(String id, double value) {
     if (!mv.containsKey(id)) {
@@ -463,15 +469,8 @@ List<TagAllocation> buildTagAllocations(
     if (tagId != null && byId.containsKey(tagId)) {
       add(tagId, h.marketValue);
     } else {
-      addUnclassified = true;
       add(kUnclassifiedTagId, h.marketValue);
     }
-  }
-  if (!addUnclassified) {
-    // 没有任何未归类持仓：不生成未分类项（占比 0、不计入统计）。
-    mv.remove(kUnclassifiedTagId);
-    count.remove(kUnclassifiedTagId);
-    order.remove(kUnclassifiedTagId);
   }
 
   final safeTotal = totalMarketValue.abs() < 1e-9 ? 0.0 : totalMarketValue;

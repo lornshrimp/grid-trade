@@ -579,6 +579,11 @@ void main() {
         '{"version":1,"tags":[{"id":"tag-wide","name":"宽基","targetPct":100.0}],'
         '"assignments":{"510001":"tag-wide","600001":"tag-wide","601001":"tag-wide"}}',
       );
+      // 全部持仓已归类：未分类项恒列（0 值、排末尾），不参与偏离、不影响 targets 档位。
+      final alloc = await q.allocation();
+      expect(alloc.tags.last.tagId, kUnclassifiedTagId);
+      expect(alloc.tags.last.weight, 0);
+      expect(alloc.tags.last.count, 0);
       final h = await q.health();
       final targets = h.checks.firstWhere((c) => c.key == 'targets');
       expect(targets.level, PortfolioLevel.good);
