@@ -85,3 +85,24 @@
 - QA 复核：**PASS，可勾选**（无新缺陷 P0/P1/P2）。
 - 态势：`v0.9.2-classification-targets` **6/12**（Wave 1 1.1–1.5 + Wave 2 2.1 已完成）；下一步 **2.2** `app/lib/src/widgets/taxonomy_dialog.dart`（`TaxonomyDialog`：标签表、从指数生成候选、持仓归类表、目标合计/余量、实时校验、`Key('taxonomy-save')`），依赖 2.1 已就绪。
 - 待办：D-09 待用户复核；design §4.1 签名行同步（`Future<String>`）待用户授权；`v0.10-cash-position` 仍剩 3.2 文档收尾；3.2 文档与台账收尾。
+
+---
+
+## 自动执行记录 2027-01-02 22:05（工作包 3/3）
+
+- 任务：v0.9.2 **2.2** 新增 `TaxonomyDialog`（赛道与目标弹窗）（Wave 2，主任务）。
+- 改动文件：
+  - `app/lib/src/widgets/taxonomy_dialog.dart`（新）：`showTaxonomyDialog(context, controller, {List<HoldingRow>? holdings}) → Future<String?>`（返回 toast 文案，宿主 `showTopToast`，同 `showCashDialog`）；`TaxonomyDialog`（`Key('taxonomy-dialog')`）：
+    - 标签表：名称 / 目标%（留空=未设）/ 容差 pp（留空=用默认 `_loaded.tolerancePp`，占位「默认 5.0」）/ 实际% / 删除（`taxonomy-tag-delete-$i`）；「新增标签」`taxonomy-add-tag`；重命名 id 不变；新行保存时按 `taxonomySlugify` 生成 id 并去重。
+    - 「从已绑定指数生成候选」`taxonomy-suggest`：纯函数 `suggestTaxonomyFromIndexes` 只合并进草稿（新增标签行 + 只补空归属），提示条 `taxonomy-suggest-note`，**不写库**直到保存。
+    - 持仓归类表：搜索 `taxonomy-search`（代码/名称）；每行勾选 `taxonomy-pick-$code` + 下拉 `taxonomy-assign-$code`（未分类 + 各标签）；批量 `taxonomy-bulk-tag` + `taxonomy-bulk-apply`（有勾选→只改勾选行；无勾选→改当前筛选出的全部可见行）。
+    - 底部 `taxonomy-total`：「目标合计 X% · 余量 Y%」，合计 > 100.01 时「目标合计 X% · 超出 Z 个百分点」且 `cs.error`、保存禁用；`taxonomy-save` / `taxonomy-cancel`；全局错误框 `taxonomy-errors`（保存错误 + 未归属到行的错误）；行内错误 `taxonomy-tag-error-$i`（按 `validate()` 文案前缀归属；未编辑的新空名不亮红但保存禁用）。单一校验事实源 = `TaxonomySettings.validate()`。
+    - 保存：`controller.saveTaxonomy(draft)` → 成功 `pop(msg)`；`ArgumentError` 行内显示并保留输入；取消/关闭不写库；`_saving` 防重入。
+  - `app/test/taxonomy_dialog_test.dart`（新，11 条）：空配置首开 + 新增保存写库/toast/不触发任务；重命名不改 id + 目标 120/abc/-5 报错禁保存 + 合计 60+50 超限错误色禁保存、60+40 恢复；重名与空名；容差 0 报错与清空保存为 null；归类与搜索 + 逐行下拉保存与设回未分类；批量两条作用域规则；候选只合并不落库且已有归属不被覆盖；取消不改库无 toast；保存失败保留弹窗与输入；无持仓文案；800×600 窄窗 `takeException()==null` 且保存按钮可点。
+  - `docs/handoff/DECISIONS.md`：新增 D-10（候选按钮恒显示 vs 需求 1.4 措辞冲突，按 B 建议执行，待用户复核）。
+- 设计偏差（不改需求/范围）：`showTaxonomyDialog` 用 `{holdings}` 而非 `view`；弹窗 `maxWidth 820 / maxHeight 0.9×屏高`、窄屏阈值 860（同 `cash_dialog`）；批量设为 = 勾选 + 下拉 + 「应用到选中 / 当前列表」；删除标签不加二次确认（草稿可取消还原）。
+- 验证：`flutter analyze`（app 全量）→ **No issues found!**；`flutter test test/taxonomy_dialog_test.dart` → **11 passed**；`flutter test` 全量 → **210 passed**（199 + 11）；`packages/data` 未改（319 passed / 3 skipped 基线）。
+- 安全闸门（测试时，QA 复核）：**通过**——仅新增 2 文件、未改既有文件；无 `SnackBar(`；无 SQL/网络/新依赖/schema 改动；密钥/绝对路径/机器名 grep 无命中；夹具 `AppDatabase.memory()` + 合成代码（600001/510001/510002）与名称。
+- QA 复核：**PASS，可勾选 2.2**；1 条 P2 口径 D-3 → 已登记 D-10 按建议 B 执行；P3 观察（dialog 内对 holdings 排序兜底）暂未改，宿主 `holdings()` 已按市值降序。
+- 态势：`v0.9.2-classification-targets` **7/12**（Wave 1 1.1–1.5 + Wave 2 2.1、2.2）；下一步 **2.3**（环形图「按赛道」维度 + `Key('taxonomy-edit')` 打开弹窗，依赖 2.2 已就绪）。
+- 待办：D-09 / D-10 待用户复核；design §4.1 签名（`Future<String>`）与尺寸数值待 3.2 文档同步（需用户授权）；需求 1.4 措辞回写（D-10 选项 B）；`v0.10-cash-position` 剩 3.2；3.1/3.2。

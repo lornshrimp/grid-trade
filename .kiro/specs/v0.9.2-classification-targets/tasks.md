@@ -1,6 +1,6 @@
 # v0.9.2 分类与目标（classification-targets）— 任务（tasks）
 
-> 状态：**进行中（6/12，Wave 1 任务 1.1–1.5 + Wave 2 任务 2.1 已完成；剩 Wave 2 界面 2.2–2.5 与 Wave 3 回归/文档）**，2027-01-02。
+> 状态：**进行中（7/12，Wave 1 任务 1.1–1.5 + Wave 2 任务 2.1、2.2 已完成；剩 Wave 2 界面 2.3–2.5 与 Wave 3 回归/文档）**，2027-01-02。
 > 前置：`v0.9-portfolio-cockpit` / `v0.9.1-health-deepening` / `v1.0-ux-craft` 已交付；不依赖 `v1.1-valuation-autolink` 的实施顺序（本 spec 不改表结构）。
 > 执行约定：中文路径下 Flutter / 构建命令按 `.kiro/steering/tech.md` 走 `subst X:` 或 `tools/build_windows.ps1`；`app/lib` 内用 `import 'package:material_ui/material_ui.dart';`，禁止 `SnackBar(`（统一 `showTopToast`）；`Wrap` 内输入框/下拉必须有界宽；不新增第三方依赖；不改计算口径与 Drift schema。
 > 进度核对：`pwsh -NoProfile -File <kiro-project-manager>/scripts/check-spec.ps1 -SpecDir .kiro/specs/v0.9.2-classification-targets`
@@ -34,7 +34,7 @@
   _Requirements: 4.2, 4.4_
   - 控制器测试：保存后 revision 增、消息内容正确、未触发计算/同步钩子；异常路径保持原配置。
 
-- [ ] 2.2 新增 `app/lib/src/widgets/taxonomy_dialog.dart`（`TaxonomyDialog`，`Key('taxonomy-dialog')`）：标签表（名称/目标%/容差/实际%/删除）、新增标签、从已绑定指数生成候选（`Key('taxonomy-suggest')`）、持仓归类表（搜索、批量设为、逐行下拉）、底部目标合计与余量（超 100 变错误色并禁用保存 `Key('taxonomy-save')`）、实时校验错误行内展示、取消不写入
+- [x] 2.2 新增 `app/lib/src/widgets/taxonomy_dialog.dart`（`TaxonomyDialog`，`Key('taxonomy-dialog')`）：标签表（名称/目标%/容差/实际%/删除）、新增标签、从已绑定指数生成候选（`Key('taxonomy-suggest')`）、持仓归类表（搜索、批量设为、逐行下拉）、底部目标合计与余量（超 100 变错误色并禁用保存 `Key('taxonomy-save')`）、实时校验错误行内展示、取消不写入
   _Requirements: 4.1, 4.2, 4.3, 4.4_
   - `app/test/taxonomy_dialog_test.dart`：新增/重命名/目标超限/重名/空名、清空目标=未设、保存成功与 toast、取消恢复、候选只合并不落库直到保存、窄窗 800×600 不溢出。
 

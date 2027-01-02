@@ -142,3 +142,15 @@
 - **用户反馈**：无（无人值守，按「建议即默认」执行）。
 - **最终结论**：按 A/A 实施；`D-08` 仍未关闭（Ardot 正式稿）。
 - **落地位置**：`packages/data/lib/src/portfolio/portfolio_queries.dart`、`app/lib/src/pages/portfolio_page.dart`、`packages/data/test/portfolio_queries_test.dart`；交接报告 `docs/handoff/2027-01-02-classification-targets-w1.md`。
+
+---
+
+## D-10 v0.9.2 任务 2.2「从已绑定指数生成候选」按钮是否只在无标签时出现（定时开发·按建议执行）
+
+- **问题**：需求 1.4 写「只有当当前没有任何标签时界面才提供『从已绑定指数生成候选』」；任务 4.3 写「同名合并、不重复添加」，隐含已有标签时仍可再次生成。QA 复核 D-3（P2）指出该冲突：当前 `TaxonomyDialog` 恒显示该按钮（有持仓即可用，新增的标签/归属只进草稿，保存后才落库）。
+- **选项**：A：按需求 1.4 收窄——`tags.isNotEmpty` 时隐藏/禁用按钮；B（建议）：认定为 4.3 的合并语义覆盖 1.4 的措辞，按钮恒显示，需求 1.4 的「仅在无标签时」改为「无标签时特别提示，已配置后仍可补充」。
+- **团队建议与理由**：B —— 若按 A，用户先建一个标签后想用指数候选补齐其余标签就必须先删光标签；合并候选本身不写库、可取消，无副作用；`suggestTaxonomyFromIndexes` 已实现「同名复用、不覆盖已有归属」。
+- **业务后果**：按钮在已有标签时仍可用；无标签时另行提示「还没有标签：点新增或从指数生成」。**不改任何 Key、口径与数据库**。
+- **状态**：**已采纳（定时自动会话·按建议执行，待用户复核）**（2027-01-02）；需求 1.4 措辞回写属 spec 文档改动，未在无人值守会话中修改，留待 3.2 文档收尾或用户授权。
+- **用户反馈**：无（无人值守，按「建议即默认」执行）。
+- **落地位置**：`app/lib/src/widgets/taxonomy_dialog.dart`（`Key('taxonomy-suggest')` 常显）、`app/test/taxonomy_dialog_test.dart` 用例 7；交接报告 `docs/handoff/2027-01-02-classification-targets-w1.md`。
