@@ -1,4 +1,4 @@
-// v0.10 现金与仓位比例（cash-position）：现金余额手工快照模型与纯函数（需求 1）。
+// v0.10 现金与仓位比例（cash-position）：现金余额手工快照模型、纯函数与读写服务（需求 1）。
 //
 // 口径边界（.kiro/specs/v0.10-cash-position/design.md §1 / §3.2）：
 // - 现金是「截至某日的手工余额快照」，不是流水账；不自动随买卖 / 分红变化；
@@ -9,6 +9,9 @@
 
 import 'dart:convert';
 
+import 'package:drift/drift.dart' show Variable;
+
+import '../database.dart';
 import '../importers/xlsx_reader.dart' show fnv1a64Hex;
 
 /// 现金明细类型（4 个合法取值）。
@@ -301,4 +304,106 @@ bool _isValidIsoDate(String s) {
   if (y < 1990 || y > 2100 || mo < 1 || mo > 12 || d < 1 || d > 31) return false;
   final dt = DateTime.utc(y, mo, d);
   return dt.year == y && dt.month == mo && dt.day == d;
+}
+
+/// 本地日期格式化为 `YYYY-MM-DD`（「今天」与 asOf 比较用）。
+String _cashYmd(DateTime t) =>
+    '${t.year.toString().padLeft(4, '0')}-${t.month.toString().padLeft(2, '0')}-${t.day.toString().padLeft(2, '0')}';
+
+/// 损坏 / 类型异常时的中文短描述（只用于提示，不含任何敏感值）。
+const String _kCashLoadErrorText = '现金配置已损坏，已按未配置处理';
+
+/// 现金快照的读写服务（`app_meta['portfolio.cash']`，design §2.4）。
+///
+/// 边界（design §1 / §2.4 / §3.2）：
+/// - 只读写 `app_meta` 的一个 JSON 文档，**不建表、不改 schemaVersion**，不新增依赖；
+/// - 读取遇到缺失 / 空串 / 坏 JSON / 顶层非对象：返回 [CashSettings.empty]，
+///   **绝不写库、不覆盖原值**，只在 [_loadError] 记一句中文提示；
+/// - 保存先 [CashSettings.normalized] 再 [CashSettings.validate]，校验失败抛
+///   [ArgumentError]（中文消息）且不写库；
+/// - 明细为空时保存等同清空（删除该键，AC 1.3）；
+/// - 写入是单条 SQL 的原子 upsert（不需要显式事务），`updatedAt` 取注入时钟的本地时间。
+class CashService {
+  /// [clock] 可注入固定时钟，用于「今天」（本地日期）与 `updatedAt`；默认 [DateTime.now]。
+  CashService(this.db, {DateTime Function()? clock}) : _clock = clock ?? DateTime.now;
+
+  final AppDatabase db;
+  final DateTime Function() _clock;
+
+  /// 最近一次 [load] 是否遇到损坏 JSON / 顶层非对象（null = 正常）。
+  String? _loadError;
+
+  /// 读取现金设置。
+  ///
+  /// `app_meta` 缺失、空串、坏 JSON、顶层非对象、字段类型异常 → 返回
+  /// [CashSettings.empty]，不写库、不覆盖原值；损坏原因可由 [loadError] 取得。
+  Future<CashSettings> load() async {
+    _loadError = null;
+    final rows = await db.customSelect(
+      'SELECT value FROM app_meta WHERE key = ?',
+      variables: [Variable<String>(CashSettings.metaKey)],
+      readsFrom: {db.appMeta},
+    ).get();
+    if (rows.isEmpty) return CashSettings.empty;
+    final raw = rows.first.data['value'];
+    if (raw == null) return CashSettings.empty;
+    final text = '$raw';
+    if (text.trim().isEmpty) return CashSettings.empty;
+    try {
+      final decoded = jsonDecode(text);
+      if (decoded is Map) {
+        return CashSettings.fromJson(decoded.cast<String, dynamic>());
+      }
+      // 顶层不是对象（如数组 / 数字 / 字符串）：按未配置处理，不覆盖原值。
+      _loadError = _kCashLoadErrorText;
+      return CashSettings.empty;
+    } catch (_) {
+      // 坏 JSON 或字段解析异常：回落空设置，不覆盖原值。
+      _loadError = _kCashLoadErrorText;
+      return CashSettings.empty;
+    }
+  }
+
+  /// 保存现金设置，返回落库后的设置（含服务端写入的 `updatedAt` / `version`）。
+  ///
+  /// 顺序：`normalized()` → `validate(today: 今天)` → 空明细走 [clear] → 单条 upsert。
+  /// 校验失败抛 [ArgumentError]（多条错误用 `；` 连接）且**不写库**。
+  Future<CashSettings> save(CashSettings s) async {
+    final norm = s.normalized();
+    final now = _clock();
+    final errors = norm.validate(today: _cashYmd(now));
+    if (errors.isNotEmpty) {
+      throw ArgumentError(errors.join('；'));
+    }
+    // 空明细保存 == 清空设置（删除 portfolio.cash 键，AC 1.3 / design §2.4）。
+    if (norm.items.isEmpty) {
+      await clear();
+      return CashSettings.empty;
+    }
+    final stored = CashSettings(
+      version: kCashSettingsVersion,
+      asOf: norm.asOf,
+      items: norm.items,
+      note: norm.note,
+      updatedAt: now.toIso8601String(),
+    );
+    // 单条 SQL 原子 upsert（沿用 TradeAutoSyncService / UiSettings 的 app_meta 写法）。
+    await db.customStatement(
+      'INSERT INTO app_meta (key, value) VALUES (?, ?) '
+      'ON CONFLICT(key) DO UPDATE SET value = excluded.value',
+      [CashSettings.metaKey, jsonEncode(stored.toJson())],
+    );
+    // 合法保存已覆盖原有内容，损坏提示归 null。
+    _loadError = null;
+    return stored;
+  }
+
+  /// 显式清空：删除 `app_meta['portfolio.cash']`（已不存在时无副作用）。
+  Future<void> clear() async {
+    await db.customStatement('DELETE FROM app_meta WHERE key = ?', [CashSettings.metaKey]);
+    _loadError = null;
+  }
+
+  /// 最近一次 [load] 遇到的损坏 / 类型异常的中文短描述；正常或未加载时为 null。
+  Future<String?> loadError() async => _loadError;
 }
