@@ -70,3 +70,18 @@
 - 项目路径：`D:/软件开发/智能量化网格交易`
 - 下一步：`.kiro/specs/v0.9.2-classification-targets/tasks.md` → 任务 **2.1**
 - 本报告：`docs/handoff/2027-01-02-classification-targets-w1.md`
+
+---
+
+## 自动执行记录 2027-01-02 21:52（工作包 2/2）
+
+- 任务：v0.9.2 **2.1** `AppController` 增 `loadTaxonomy()` 与 `saveTaxonomy(TaxonomySettings)`（Wave 2，主任务）。
+- 改动文件：
+  - `app/lib/src/app_controller.dart`：`saveCashSettings` 后新增 `TaxonomyService get _taxonomy`、`loadTaxonomy()`、`saveTaxonomy(settings)`（`save` 成功 → `revision++` → `notifyListeners()` → 返回 `'已保存 ${tags.length} 个标签、${assignments.length} 只已归类'`；校验失败原样上抛 `ArgumentError`，不写库、不改状态；不调用 `_run/_runJob`，不触发同步/计算/备份）。
+  - `app/test/taxonomy_controller_test.dart`（新，7 条）：未配置空设置、保存成功写 `app_meta`/revision/notify/文案、连续两次各 +1 且 jobs 恒空、三条校验失败路径保原配置、悬空归属清理后 M 只计有效归属、坏 JSON 回落不覆盖、空标签文案。
+- 签名说明：design §4.1 写 `Future<void>`，实现为 `Future<String>`（与既有 `saveCashSettings` 同构、由弹窗宿主 `showTopToast` 展示），已由架构师 arch-w2 蓝图裁决并按既有先例落地；design §4.1 同步建议改 `Future<String>`，属文档滞后、需用户授权的文档同步，本轮未改（记入待办）。
+- 验证：`app` `flutter test test/taxonomy_controller_test.dart` → **7 passed**；`flutter analyze` → **0 issues**；`flutter test` 全量 → **199 passed**（192 + 7）；`packages/data` 未改。
+- 安全闸门（测试时，QA 复核）：**通过**——内存库 `AppDatabase.memory()`、夹具仅公开代码与合成金额、无密钥/本机路径/真实数据、无新增依赖、无 schema 改动、未触发任何 job 钩子。
+- QA 复核：**PASS，可勾选**（无新缺陷 P0/P1/P2）。
+- 态势：`v0.9.2-classification-targets` **6/12**（Wave 1 1.1–1.5 + Wave 2 2.1 已完成）；下一步 **2.2** `app/lib/src/widgets/taxonomy_dialog.dart`（`TaxonomyDialog`：标签表、从指数生成候选、持仓归类表、目标合计/余量、实时校验、`Key('taxonomy-save')`），依赖 2.1 已就绪。
+- 待办：D-09 待用户复核；design §4.1 签名行同步（`Future<String>`）待用户授权；`v0.10-cash-position` 仍剩 3.2 文档收尾；3.2 文档与台账收尾。

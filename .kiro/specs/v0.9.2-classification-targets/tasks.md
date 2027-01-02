@@ -1,6 +1,6 @@
 # v0.9.2 分类与目标（classification-targets）— 任务（tasks）
 
-> 状态：**进行中（5/12，Wave 1 任务 1.1–1.5 已完成；剩 Wave 2 界面与 Wave 3 回归/文档）**，2027-01-02。
+> 状态：**进行中（6/12，Wave 1 任务 1.1–1.5 + Wave 2 任务 2.1 已完成；剩 Wave 2 界面 2.2–2.5 与 Wave 3 回归/文档）**，2027-01-02。
 > 前置：`v0.9-portfolio-cockpit` / `v0.9.1-health-deepening` / `v1.0-ux-craft` 已交付；不依赖 `v1.1-valuation-autolink` 的实施顺序（本 spec 不改表结构）。
 > 执行约定：中文路径下 Flutter / 构建命令按 `.kiro/steering/tech.md` 走 `subst X:` 或 `tools/build_windows.ps1`；`app/lib` 内用 `import 'package:material_ui/material_ui.dart';`，禁止 `SnackBar(`（统一 `showTopToast`）；`Wrap` 内输入框/下拉必须有界宽；不新增第三方依赖；不改计算口径与 Drift schema。
 > 进度核对：`pwsh -NoProfile -File <kiro-project-manager>/scripts/check-spec.ps1 -SpecDir .kiro/specs/v0.9.2-classification-targets`
@@ -30,7 +30,7 @@
 
 ## Wave 2：弹窗、分布、持仓表与健康入口（需求 3、4 界面侧）
 
-- [ ] 2.1 `AppController` 增 `loadTaxonomy()` 与 `saveTaxonomy(TaxonomySettings)`：成功写 `app_meta`、`revision++`、`notifyListeners()`、顶部 toast「已保存 N 个标签、M 只已归类」；失败抛出中文错误不写库、不触发任何同步/重算
+- [x] 2.1 `AppController` 增 `loadTaxonomy()` 与 `saveTaxonomy(TaxonomySettings)`：成功写 `app_meta`、`revision++`、`notifyListeners()`、顶部 toast「已保存 N 个标签、M 只已归类」；失败抛出中文错误不写库、不触发任何同步/重算
   _Requirements: 4.2, 4.4_
   - 控制器测试：保存后 revision 增、消息内容正确、未触发计算/同步钩子；异常路径保持原配置。
 

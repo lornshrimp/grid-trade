@@ -1280,6 +1280,27 @@ class AppController extends ChangeNotifier {
     return '已保存现金余额 ${fmtMoney(stored.totalAmount)}（截至 ${stored.asOf ?? ''}）';
   }
 
+  // ---------------------------------------------------------------------------
+  // 分类与目标（v0.9.2-classification-targets）：赛道标签 / 目标占比 / 偏离
+  // 存 app_meta['portfolio.taxonomy']；只影响组合页展示与健康项，不触发同步 / 计算 / 备份。
+  // ---------------------------------------------------------------------------
+
+  TaxonomyService get _taxonomy => TaxonomyService(db);
+
+  /// 读取分类与目标设置（缺失 / 坏 JSON → `TaxonomySettings.empty`，不抛、不覆盖原值）。
+  Future<TaxonomySettings> loadTaxonomy() => _taxonomy.load();
+
+  /// 保存分类与目标：成功写 `app_meta`、`revision++`、`notifyListeners()`，返回给界面用的
+  /// 顶部提示文案（「已保存 N 个标签、M 只已归类」，M = 落库归属条数）。
+  /// 校验失败抛中文 [ArgumentError]（原样上抛，弹窗做行内错误）且不写库、不改状态；
+  /// 不调用 `_run` / `_runJob`，不触发任何同步 / 计算 / 备份。
+  Future<String> saveTaxonomy(TaxonomySettings settings) async {
+    final stored = await _taxonomy.save(settings);
+    revision++;
+    notifyListeners();
+    return '已保存 ${stored.tags.length} 个标签、${stored.assignments.length} 只已归类';
+  }
+
   /// 上次自动同步的状态（指纹 / 时间 / 结果摘要）。
   Future<TradeAutoSyncState> autoSyncState() => autoSync.loadState();
 
