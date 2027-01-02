@@ -9,6 +9,7 @@ import 'package:data/data.dart';
 import 'package:flutter/foundation.dart';
 
 import 'background_jobs.dart';
+import 'format.dart' show fmtMoney;
 import 'job_receipt.dart';
 import 'paths.dart' show defaultBrokerStatementsDirPath, defaultFamilyAssetsExcelPath;
 import 'ui_settings.dart';
@@ -1253,6 +1254,31 @@ class AppController extends ChangeNotifier {
 
   /// 读取自动同步设置（从未保存过 → 默认路径；已被用户在数据管理里改过 → 用户的值）。
   Future<TradeAutoSyncSettings> loadAutoSyncSettings() => autoSync.loadSettings(defaultAutoSyncSettings());
+
+  // ---------------------------------------------------------------------------
+  // 现金与仓位比例（v0.10-cash-position）：手工现金快照存 app_meta['portfolio.cash']。
+  // 只影响组合页的展示口径（含现金总资产 / 仓位比例 / 现金比例），不触发同步 / 计算 / 备份。
+  // ---------------------------------------------------------------------------
+
+  /// 现金校验的「今天」与 `updatedAt` 时钟；测试可注入固定时钟。
+  @visibleForTesting
+  DateTime Function() cashClock = DateTime.now;
+
+  CashService get _cash => CashService(db, clock: cashClock);
+
+  /// 读取现金设置（缺失 / 损坏 → `CashSettings.empty`，不抛、不覆盖原值）。
+  Future<CashSettings> loadCashSettings() => _cash.load();
+
+  /// 保存现金设置：成功写 `app_meta`、`revision++`、`notifyListeners()`，返回给界面用的顶部
+  /// 提示文案（「已保存现金余额 ¥X（截至 asOf）」或「已清除现金设置」）。
+  /// 校验失败抛中文 [ArgumentError] 且不写库、不改状态；不调用 `_run` / `_runJob`。
+  Future<String> saveCashSettings(CashSettings settings) async {
+    final stored = await _cash.save(settings);
+    revision++;
+    notifyListeners();
+    if (!stored.hasCash) return '已清除现金设置';
+    return '已保存现金余额 ${fmtMoney(stored.totalAmount)}（截至 ${stored.asOf ?? ''}）';
+  }
 
   /// 上次自动同步的状态（指纹 / 时间 / 结果摘要）。
   Future<TradeAutoSyncState> autoSyncState() => autoSync.loadState();
