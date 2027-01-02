@@ -26,8 +26,10 @@ inclusion: always
 │     └─ src/
 │        ├─ app_controller.dart # ChangeNotifier：编排导入/同步/计算/建议/参数
 │        ├─ format.dart         # 数字/金额/比例/日期格式
-│        ├─ pages/              # dashboard / review / data / suggestions / params
-│        └─ widgets/            # add_tracked_dialog（在线搜索添加标的）、line_chart（自绘折线）
+│        ├─ pages/              # portfolio / dashboard / review / data / params / more（6 页）
+│        ├─ theme/              # v1.2 设计系统：tokens.dart（颜色/间距/圆角/字号）、app_theme.dart（唯一 appTheme()）
+│        └─ widgets/            # empty_state / stat_pill / loading/track_loading（TrackSpinner/TrackProgress/TrackLoading）
+│                               #  + add_tracked_dialog、line_chart、top_toast、freshness_bar 等
 ├─ packages/
 │  ├─ core_models/lib/src/      # enums.dart、calc_params.dart（CalcParams 38 字段）
 │  ├─ core_calc/lib/src/        # calendar / ledger / indicators / thresholds / decision / backtest / valuation_percentile / valuation_algo
@@ -77,3 +79,10 @@ inclusion: always
 - `packages/data/lib/src/calc/`：`link_providers.dart`（F10 基金档案 / 行业 provider 与解析纯函数）、`auto_index_link_service.dart`（自动关联决策树与相关性兜底）。
 - `packages/core_calc/lib/src/`：`valuation_percentile.dart`（滚动分位 / pbPrimary 判定）、`valuation_algo.dart`（`ValuationAlgo` / `resolveValuationLowRate`）。
 - `packages/data/tool/compare_valuation_algos.dart`：只读新旧口径对比脚本。
+
+## v1.2 增补（2027-01-03）
+
+- 视觉体系在 `app/lib/src/theme/`：`tokens.dart`（`V2Colors` / `V2Space` / `V2Radius` / `V2Type` + `contrastRatio` / `hueOf` / `hueDistance`）、`app_theme.dart`（`appTheme({brightness})` 是全应用唯一 `ThemeData` 来源，浅色启用、暗色表预留）。
+- `app/lib/src/widgets/`：`empty_state.dart`（统一空态）、`stat_pill.dart`（状态徽标）、`loading/track_loading.dart`（加载三态唯一出口；页面内不得再出现 `CircularProgressIndicator` / `LinearProgressIndicator`）。
+- 规则：页面代码不写 `fontSize:` 字面量（走 `textTheme` 6 档）；提示只用 `showTopToast`（禁 `SnackBar(`）；不新增第三方依赖、不改 `packages/`、不改既有 `Key(` 名称。
+- 守卫测试：`app/test/trade_colors_test.dart`（色值/对比度/色相/无 fontSize）、`loading_and_toast_source_test.dart`、`data_table_theme_test.dart`、`first_screen_test.dart`。

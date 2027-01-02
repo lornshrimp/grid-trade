@@ -59,6 +59,8 @@
 - 测试：`core_calc` 新增 T+0 同日买卖 4 条（**45 passed**）；`app` 新增 syncAndCalc 刷流水 1 条、其余展开 1 条（**57 passed**）；`data` 脱敏示例快照随表更新（**164 passed / 3 skipped**）；三侧 analyze 0 issue。本地库副本对账/验证脚本 `tool/diag_trades.dart`、`diag_ledger_qty.dart`、`verify_ledger_qty.dart` 留在 `packages/data/tool/`（只读）。
 
 ### Added
+- **v1.2 视觉体系全量重设计（2027-01-03，spec `v1.2-visual-system` 18/18，见 `docs/design/v1.2-design-system.md`、`docs/ux-guidelines.md`、DEC-040～DEC-042）**：方案 A「安静桌面」、浅色唯一启用（暗色表预留）、赭石灰蓝主色；不改 `packages/`、不新增依赖、不改 `Key(`。新增 `app/lib/src/theme/{tokens,app_theme}.dart`（`appTheme()` 全应用唯一主题）、`widgets/{empty_state,stat_pill,loading/track_loading}.dart`；语义色重排（`up #B4541F` / `down #2E7D4F` / `warn #9C2B4E` 绛紫，与 `up` 色相 Δ40°）；`app/lib` 内 `fontSize:` 字面量清零；侧栏 68px + 选中 3px 指示条；6 页页头统一（复盘页补标题区）；组合页首屏重排（首屏 ≤370px）；加载三态统一；`top_toast` 顶部 56 / 圆角 8。`app` 155 passed、`flutter analyze` 0 issue。
+### Added
 - **路线图剩余 spec 三件套立项（2027-01-02，仅文档，未改代码；见 `docs/decision-log.md` DEC-030～DEC-035、`docs/12` 第 7 节）**：按 `docs/12` 实施路线补齐剩余 6 个 spec 的三件套并逐批提交；`check-spec.ps1` 全部 0 错误 0 警告，无 schemaVersion 改动、无测试基线改动（`core_calc` 45 / `data` 209 passed + 3 skipped / `app` 134）。
   - **`v1.1-valuation-autolink`**（估值自动化与指数自动关联，31 AC / 23 任务 / 4 Wave，0/23）：纳入原本未跟踪的三件套并把 `tasks.md` 每条任务的 `_Requirements:` 行移到任务行下一行（通过 check-spec 追溯校验）；ETF/基金官方档案自动绑定指数、自动估值数据与历史分位、估值口径统一与算法开关，计划 `schemaVersion` 3→4。
   - **`v0.9.2-classification-targets`**（分类与目标，22 AC / 12 任务 / 3 Wave，0/12）：不改 schema，分类与目标存 `app_meta['portfolio.taxonomy']` JSON v1；单一主赛道、目标占比合计 ≤100%、默认容差 5.0pp；组合页环形图按标签维度、持仓表标签列与筛选、健康第 10 项「目标偏离」（首配目标才出现，不给综合分）。
