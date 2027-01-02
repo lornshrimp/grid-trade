@@ -51,6 +51,14 @@
 - 测试：`core_calc` 新增 T+0 同日买卖 4 条（**45 passed**）；`app` 新增 syncAndCalc 刷流水 1 条、其余展开 1 条（**57 passed**）；`data` 脱敏示例快照随表更新（**164 passed / 3 skipped**）；三侧 analyze 0 issue。本地库副本对账/验证脚本 `tool/diag_trades.dart`、`diag_ledger_qty.dart`、`verify_ledger_qty.dart` 留在 `packages/data/tool/`（只读）。
 
 ### Added
+- **路线图剩余 spec 三件套立项（2027-01-02，仅文档，未改代码；见 `docs/decision-log.md` DEC-030～DEC-035、`docs/12` 第 7 节）**：按 `docs/12` 实施路线补齐剩余 6 个 spec 的三件套并逐批提交；`check-spec.ps1` 全部 0 错误 0 警告，无 schemaVersion 改动、无测试基线改动（`core_calc` 45 / `data` 209 passed + 3 skipped / `app` 134）。
+  - **`v1.1-valuation-autolink`**（估值自动化与指数自动关联，31 AC / 23 任务 / 4 Wave，0/23）：纳入原本未跟踪的三件套并把 `tasks.md` 每条任务的 `_Requirements:` 行移到任务行下一行（通过 check-spec 追溯校验）；ETF/基金官方档案自动绑定指数、自动估值数据与历史分位、估值口径统一与算法开关，计划 `schemaVersion` 3→4。
+  - **`v0.9.2-classification-targets`**（分类与目标，22 AC / 12 任务 / 3 Wave，0/12）：不改 schema，分类与目标存 `app_meta['portfolio.taxonomy']` JSON v1；单一主赛道、目标占比合计 ≤100%、默认容差 5.0pp；组合页环形图按标签维度、持仓表标签列与筛选、健康第 10 项「目标偏离」（首配目标才出现，不给综合分）。
+  - **`v0.10-cash-position`**（现金与仓位，16 AC / 9 任务 / 3 Wave，0/9）：`app_meta['portfolio.cash']` JSON v1 手工余额快照；现金只派生含现金总资产 / 仓位比例 / 现金比例，不进入 TWR、收益、归因、健康、决策、回测；组合页口径条常驻入口 + `CashDialog`。
+  - **`v0.10-return-attribution`**（收益归因与月度报告，20 AC / 11 任务 / 3 Wave，0/11）：守恒贡献法归因 `contribution=ΔMV+Σamount`，拆 `realized / dividendNet / residual`；区间收益率复用 TWR；月报 = 同区间归因 + 操作明细 + 固定 Markdown + 5 sheet xlsx；新页 `AttributionPage` 入口在更多页。
+  - **`v0.10-decision-discipline`**（决策执行复盘，18 AC / 9 任务 / 3 Wave，0/9）：决策动作 vs 成交的达标率 / 有执行率 / 数量执行率与计数、计划外交易，不合成纪律分；默认调整项范围、下一交易日执行窗口（可 1–3）、状态阈值 0.8–1.2 含端点；新页 `DisciplinePage`。
+  - **`v0.10-history-backfill`**（历史行情回补，22 AC / 9 任务 / 3 Wave，0/9）：按历史持仓缺失判定候选（排除忽略清单）、按代码全窗口覆盖写 qfq（复用源兜底 / qfq 管线）、串行可取消失败隔离幂等、不自动计算；`PortfolioRules.historyStart` 默认改为自动解析；数据管理页维护区 `backfill-card`。
+  - **台账同步**：`docs/decision-log.md` 增 DEC-030～DEC-035 及索引行；`docs/12` 第 7/8 节、`README.md`、`docs/README.md`、`AGENTS.md` 同步立项状态。
 - **v1.0 收口：8 条复测补登 SEQ，`v1.0-ux-craft` 33/33（2027-01-01，第二轮桌面自动化重试，见 `docs/07` §26.3 / §26.5、`docs/ux-review-v1.0.md` 9.1 节）**：无代码改动，只做复测与文档。
   - **复测结果**（Release 包 + `_analysis\ux-manual\` 库副本，原库只读）：任务 1（启动约 3 秒首屏齐全）SEQ 7、任务 2（「去处理」1 次点击进入深亏清单）7、任务 3（「更多同步方式 → 只检查交易流水」2 次点击、0 秒收据、未触发计算）7、任务 4（行 → 详情抽屉，全程不换页，`Esc` 可关）7、任务 8（客户区 800×600：底部导航 + 主按钮可见 + 各段无溢出）6 —— 均通过。
   - **部分 / 未实测**：任务 7（`Tab` 焦点遍历、`F5` 分段进度、`Esc`、输入框 `Ctrl+A` 生效；`Ctrl+1..6` 与 `Ctrl+F` 在自动化按键下未触发、未定性，待真人键盘复核）SEQ 4；任务 5（「记一笔」新增 1 笔落库成功，随后 L2–L6 全量重建约 2 分 37 秒；「编辑 → 改回」二次实测因自动化通道失效未做）SEQ 4；任务 6 未实测（`freshness_test` 4 条覆盖，未评分）。

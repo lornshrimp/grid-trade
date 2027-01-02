@@ -19,6 +19,12 @@
 | DEC-010 | 2027-01-01 | 体验 | 一级导航 9 项是否收敛 | 收敛为 6 项（组合 / 决策 / 复盘 / 数据 / 参数 / 更多）；简报并入决策页 Tab1，建议版本 / 回测 / 帮助 / 关于进「更多」 | 默认采用（待评估） |
 | DEC-011 | 2027-01-01 | 规划 | 体验收口 spec 用哪个编号，与 `v0.9.2-分类与目标` 的先后 | 体验收口占用 `v1.0-ux-craft` 先做；`v0.9.2`（赛道标签与目标占比）保持待拍板、排在其后 | 默认采用（待评估） |
 | DEC-012 | 2027-01-01 | 技术 | 环形图与字号的技术路线 | 环形图用 `CustomPainter` 自绘（不引第三方图表库）；字号用 `MediaQuery.textScaler` 三档（不改主题体系） | 默认采用（待评估） |
+| DEC-030 | 2027-01-02 | 设计 | `v0.9.2` 分类与目标的存储、约束与健康项 | 存 `app_meta['portfolio.taxonomy']` JSON v1（不占 schemaVersion）；单一主赛道；目标是占场内持仓总市值百分比且非空合计 ≤100%；默认容差 5.0pp（1×/2× 三档）；无目标时不追加健康项、不打综合分；初始候选仅来自本地已绑定指数名 | 默认采用（待评估） |
+| DEC-031 | 2027-01-02 | 设计 | `v0.10` 现金与仓位口径 | 手工余额快照存 `app_meta['portfolio.cash']` JSON（不做流水账、不读家庭资产 xlsx、不接银行）；现金只派生含现金总资产 / 仓位比例 / 现金比例，不进入 TWR、收益、浮盈、归因、健康、决策、回测；无现金时页面与测试保持现状；入口常驻组合页口径条，不新增导航 | 默认采用（待评估） |
+| DEC-032 | 2027-01-02 | 设计 | `v0.10` 收益归因与月度报告口径 | 贡献法守恒归因 `contribution=ΔMV+Σamount`、`periodPnl=期末−期初+资金净流入`；三类拆分 `realized / dividendNet / residual`，残差明确叫「浮动与费用差额（残差）」；区间基准日 = 严格早于 start 的最近持仓日、窗口 `(baseline,endDate]`；区间收益率复用 TWR（不可算返回 null + 原因）；月报 = 同区间归因 + 交易明细 + 固定 Markdown + 5 sheet xlsx；不做基准 / Brinson / 定时推送 / 买卖建议；入口在更多页，不依赖分类标签，按 type / indexName 归因 | 默认采用（待评估） |
+| DEC-033 | 2027-01-02 | 设计 | `v0.10` 决策执行复盘口径 | 不设单一纪律分，只给达标率 / 有执行率 / 数量执行率与计数；动作拆分 buy 优先于 buildBase、买卖两侧独立；默认 scope `adjustFlag||buildBaseFlag`、默认窗口下一交易日（可 1–3）；数量执行状态阈值 0.8–1.2 含端点；actual=0 且反向判 opposite；每笔成交至多被一个动作消费；pending 不计分母；计划外 = 区间内未消费且交易日前 N 个交易日内无同代码动作覆盖的买卖/配股成交 | 默认采用（待评估） |
+| DEC-034 | 2027-01-02 | 设计 | `v0.10` 历史行情回补范围与自动走势起点 | 候选 = `fact_position_daily` 有历史持仓且覆盖缺失判定命中（覆盖 0 天，或缺失 ≥5 天且缺失比 ≥20%）的代码，排除忽略清单；按代码全窗口（2019-05-01→最新完整日）覆盖写 qfq，复用现有源兜底 / qfq 管线，串行可取消失败隔离幂等；不新增表 / 键，不自动运行计算，仅对当前追踪且有行情/复权变化的代码提示需重算；`PortfolioRules.historyStart` 默认改为空串自动解析（最后缺失比 >5% 坏日之后最早有效持仓日；无回补仍解析 2022-01-04；显式配置仍为硬下限）；入口在数据管理高级/维护区 | 默认采用（待评估） |
+| DEC-035 | 2027-01-02 | 规划 | 路线图剩余 spec 三件套的拆分与批次 | 按 `docs/12` 路线图，把 `v0.10 深化` 拆为 4 个独立 spec（现金与仓位 / 收益归因与月度报告 / 决策执行复盘 / 历史行情回补），连同既有 `v1.1-valuation-autolink` 与 `v0.9.2-classification-targets` 共 6 个 spec 写入三件套并分批提交；`docs/11` 中 Defer/Kill/Validate first 的畅想项不在本轮路线内，不写三件套；本轮只写文档不改业务代码 | 默认采用（待评估） |
 
 ## DEC-001 自动开发定时任务补写 `v0.9.1` spec 三件套
 
@@ -481,3 +487,98 @@
 - 当前决定：默认按建议执行（v1.0.6 已实现）。
 - 状态：默认采用（待评估）
 - 影响范围与修改点：`packages/data/lib/src/calc/ignored_codes.dart`（`IgnoredPurgeResult`、`IgnoredCodesService.purge`）；`packages/data/lib/src/import_service.dart`（`importTrades(excludedCodes:)` 过滤 + `ImportSummary.excludedByIgnore`；`addManualTrade` / `updateManualTrade` 拒绝忽略代码）；`packages/data/lib/src/importers/trade_auto_sync.dart`（Excel / 交割单都传 `excludedCodes`、`excludedRows` 计入 Excel 命中行）；`packages/data/lib/src/calc/tracking_service.dart`（`applyIgnoredChange` 改调 `purge`，返回 `({needRecalc, purged})`）；`app/lib/src/app_controller.dart`（`lastIgnoredPurge` / `_purgeIgnoredOnStartup` / `startupMaintenance`、`saveAutoSyncSettings`、导入消息）；`app/lib/src/pages/data_page.dart`（输入框标签与说明、保存后 toast）；测试 `packages/data/test/ignored_codes_test.dart`（新）、`calc_scope_test.dart`、`trade_auto_sync_test.dart`、`app/test/trade_autosync_test.dart`；文档 `docs/07` §26.11、`docs/ux-review-v1.0.md` §16、`CHANGELOG.md`、`AGENTS.md`。
+## DEC-030 `v0.9.2` 分类与目标：存 `app_meta` JSON、单一主赛道、目标合计 ≤100%、无目标不加健康项
+
+- 日期：2027-01-02
+- 阶段：设计（路线图 spec 立项）
+- 来源：`docs/12` 第 4.2 / 7 节「v0.9.2 分类与目标」；`.kiro/specs/v0.9.2-classification-targets/`
+- 需要决定什么：自定义赛道标签与目标占比存哪（改表 / 升 schemaVersion 还是 `app_meta` JSON）；一只是否允许多个主赛道；目标占比按什么基数、合计是否必须等于 100%；偏离容差默认值与健康项是否常驻。
+- 为什么需要拍板：v1.1 已计划把 `schemaVersion` 3→4，多个 spec 并发占表结构会冲突；目标占比不封顶会出现「合计 120%」这类无意义配置；没有目标时若健康度固定多一行会改变 v0.9.1 基线。
+- 备选方案：
+  - A（采用）：`app_meta['portfolio.taxonomy']` JSON v1（tags / assignments / tolerancePp），不改 schema；每只标的最多一个主赛道；目标占比是占场内持仓总市值的百分比、非空目标合计 ≤100%；默认容差 `5.0pp`，按 1×/2× 容差三档判偏离；无任何目标时不追加健康项、不给综合分；初始候选只来自本地已绑定指数名（纯本地匹配，不发网络请求）。
+  - B. 新建 `dim_tags` / `fact_tag_targets` 表并升 schemaVersion：结构更正规，但与 v1.1 迁移顺序强耦合，且自用场景只有几十行配置，收益不足以抵消迁移成本。
+  - C. 存 JSON 但强制目标合计 = 100%：未配置的现金/其他仓位无法表达，组合调整到一半时无法保存。
+- 我的建议（默认执行）：A。
+- 当前决定：默认按建议执行（写入 `.kiro/specs/v0.9.2-classification-targets/{requirements,design,tasks}.md`，22 条验收标准 / 12 任务 / 3 Wave，任务 0/12，未改代码）。
+- 状态：默认采用（待评估）
+- 影响范围与修改点：未来实施落点为 `packages/data` 新增 `TaxonomyService` 与目标偏离判定、`PortfolioQueries` 的 `AllocationDimension.byTag` 与健康第 10 项 `targets`、`app` 组合页环形图 / 持仓表标签列与筛选 / `TaxonomyDialog`。要撤销时删除 `.kiro/specs/v0.9.2-classification-targets/` 并回退相关台账行。
+
+## DEC-031 `v0.10` 现金与仓位：手工余额快照，只派生含现金总资产与仓位比例
+
+- 日期：2027-01-02
+- 阶段：设计（路线图 spec 立项）
+- 来源：`docs/12` 第 8 节待拍板第 1 项；`.kiro/specs/v0.10-cash-position/`
+- 需要决定什么：现金是否纳入、数据从哪来（手工余额 / 家庭资产数据.xlsx / 银行接口）、是否做现金流水账、现金参与哪些口径、入口放哪。
+- 为什么需要拍板：用户此前明确「不相关表不管」且组合页以场内持仓为口径；若要算「总资产 / 仓位比例」，必须新增现金来源，但不应因此把场外资产或收益口径搅乱。
+- 备选方案：
+  - A（采用）：只做手工余额快照，存 `app_meta['portfolio.cash']` JSON v1（asOf + items[bank/moneyFund/cash/other]，名称 1–24 字不重名，条数 ≤50，日期 ≤今天，坏 JSON 回落且不覆盖）；snapshot 增可选 `cashBalance / totalAssets / positionRatio / cashRatio / cashAsOf / hasCash`，现金只用于显示含现金总资产与仓位比例，不进入 TWR、盈亏、归因、健康、决策、回测；未配置现金时页面与既有测试逐项保持现状；入口常驻组合页口径条（`cash-edit`）+ 「更多指标 ▾」两卡 + 过期提示，不新增导航；`CashDialog` + `AppController.loadCashSettings / saveCashSettings`。
+  - B. 读取 `家庭资产数据.xlsx` 的「家庭资产」表：与「只读交易流水工作表，其它表不管」冲突，且表结构变化容易误报。
+  - C. 做现金流水账 / 接银行或货币基金接口：自用场景维护成本高，记账本身不是网格盘后的日常动作。
+- 我的建议（默认执行）：A。
+- 当前决定：默认按建议执行（16 条验收标准 / 9 任务 / 3 Wave，任务 0/9，未改代码）。
+- 状态：默认采用（待评估）
+- 影响范围与修改点：未来实施落点为 `packages/data` 的 `PortfolioQueries` / 现金设置读写、`app` 组合页口径条与 `CashDialog`、`AppController`。要撤销时删除 `.kiro/specs/v0.10-cash-position/` 并回退台账行。
+
+## DEC-032 `v0.10` 收益归因与月度报告：贡献法守恒归因 + 三类拆分 + 固定 Markdown / 5 sheet xlsx
+
+- 日期：2027-01-02
+- 阶段：设计（路线图 spec 立项）
+- 来源：`docs/12` 第 6 节（`累计总收益 = 持仓总市值 + Σ amount`）与第 7 节；`.kiro/specs/v0.10-return-attribution/`
+- 需要决定什么：归因用什么口径保证加减守恒；收益拆成哪几类、残差怎么命名；区间基准日与资金流事件窗口怎么定；月报包含什么、走什么导出；归因是否依赖 v0.9.2 分类标签；是否做基准对比 / Brinson / 定时推送。
+- 为什么需要拍板：账本路径 `sell_profit` 只在事件日有值，不能直接当区间已实现收益；不同拆分若不守恒，用户会对不上组合页数字；分类标签尚未实施，归因入口不应被它阻塞。
+- 备选方案：
+  - A（采用）：守恒贡献法 `contribution = (endMV − startMV) + Σamount`，`periodPnl = 期末市值 − 期初市值 + 资金净流入`；三类拆分 `realized = Σ sell_profit`、`dividendNet = 现金红利 + 红利税`、`residual = contribution − realized − dividendNet`，残差明确展示为「浮动与费用差额（残差）」；区间基准日 = 严格早于 start 的最近持仓日，事件窗口 `(baseline, endDate]`；区间收益率复用 `PortfolioQueries.history` 的 TWR，不可算返回 null + 原因；归因分组按 type / indexName，不依赖分类标签；月报 = 同区间归因 + 操作明细 + 固定 Markdown + 5 sheet xlsx（概览 / 按标的 / 按类型 / 按指数 / 本月操作），走 `ExportService`；新页 `AttributionPage`（区间归因 + 月度报告两 Tab），入口在更多页 `more-attribution`；不做基准对比、Brinson、定时推送、买卖建议。
+  - B. 直接累加 `sell_profit` 当区间已实现：与组合页「累计总收益」恒等式对不上，且只在事件日有值。
+  - C. 先等 v0.9.2 分类标签再按赛道归因：阻塞归因上线，且按类型 / 指数已能回答「钱从哪来」。
+- 我的建议（默认执行）：A。
+- 当前决定：默认按建议执行（20 条验收标准 / 11 任务 / 3 Wave，任务 0/11，未改代码）。
+- 状态：默认采用（待评估）
+- 影响范围与修改点：未来实施落点为 `packages/data/lib/src/portfolio/attribution_queries.dart`（`AttributionQueries`）、导出服务月报 Markdown/xlsx、`app` 新页 `AttributionPage` 与更多页入口。要撤销时删除 `.kiro/specs/v0.10-return-attribution/` 并回退台账行。
+
+## DEC-033 `v0.10` 决策执行复盘：不合成纪律分，只给达标率 / 有执行率 / 数量执行率与计数
+
+- 日期：2027-01-02
+- 阶段：设计（路线图 spec 立项）
+- 来源：`docs/12` 第 7 节「决策-成交一致率」；`.kiro/specs/v0.10-decision-discipline/`
+- 需要决定什么：是否给单一纪律分；决策动作如何拆（买入 / 建底仓 / 卖出 / 配股）；默认对比哪些动作、执行窗口多长；状态阈值；同一笔成交能否重复匹配；未到期（pending）与计划外交易怎么算。
+- 为什么需要拍板：网格建议有调整项与全量项两种视角，只取一种会漏看；单一分数既不透明也会掩盖「方向做反」这类关键差异；不定义 pending，月末会把尚未到期的动作算成未执行。
+- 备选方案：
+  - A（采用）：不合成纪律分，只输出达标率 / 有执行率 / 数量执行率与计数；动作拆分买入侧 `buy_order_qty>0` 为 `buy`、否则 `build_base_flag && build_base_qty>0` 为 `buildBase`，卖出侧 `sell_order_qty>0` 为 `sell`，可同时两条；默认 scope `actionItems`（`adjust_flag || build_base_flag`），可选 `allWithQty`；执行窗口 = 决策日后连续 N 个交易日（默认 N=1，可 1–3）；`windowEnd > today` 或缺后续交易日为 `pending`，不计入分母；买卖匹配取 `ABS(qty)`，贪心每笔成交只消费一次；数量执行状态阈值 `0.8 / 1.2`（含端点），实际为 0 且方向相反判 `opposite`；计划外交易 = 区间内未被消费且交易日前 N 个交易日内无同代码动作覆盖的买卖 / 配股成交；新页 `DisciplinePage`，更多页入口 `more-discipline`。
+  - B. 加权合成 0–100 纪律分：自用场景真正要看的是哪几笔没照做，一个总分既不透明也易误导。
+  - C. 只统计调整项不含建底仓：会漏掉建底仓执行情况，而建底仓恰恰是三档价格对应的动作。
+- 我的建议（默认执行）：A。
+- 当前决定：默认按建议执行（18 条验收标准 / 9 任务 / 3 Wave，任务 0/9，未改代码）。
+- 状态：默认采用（待评估）
+- 影响范围与修改点：未来实施落点为 `packages/data/lib/src/portfolio/discipline_queries.dart`（`DisciplineQueries.report/month/availableMonths`）、`app` 新页 `DisciplinePage` 与更多页入口。要撤销时删除 `.kiro/specs/v0.10-decision-discipline/` 并回退台账行。
+
+## DEC-034 `v0.10` 历史行情回补：按代码全窗口覆盖写 qfq，走势起点默认自动解析
+
+- 日期：2027-01-02
+- 阶段：设计（路线图 spec 立项）
+- 来源：`docs/12` 第 7 节「历史清仓标的行情回补」；`.kiro/specs/v0.10-history-backfill/`
+- 需要决定什么：哪些历史代码算缺失；怎么补（只补缺口还是整窗口覆盖）；失败与取消怎么处理；是否自动重算；组合走势起始日 `PortfolioRules.historyStart` 怎么跟随回补结果变化。
+- 为什么需要拍板：前复权价格会随除权除息整体重算，只补缺口会与已有窗口不一致；`historyStart` 若写死 2022-01-04，回补后走势仍看不到更早历史；回补完成后自动触发全量计算耗时长，用户未必想立刻等。
+- 备选方案：
+  - A（采用）：候选 = `fact_position_daily.holding_qty>0` 经 `dim_accounts` 关联的历史代码，排除 `IgnoredCodesService.codes()`；覆盖判定 `coveredDays==0` 或（缺失 ≥5 天且缺失比 ≥20%）；按 `missingDays desc, firstHoldingDate asc, code asc` 排序；按代码全窗口 `kQuoteHistoryStart`（2019-05-01）→最新完整日串行覆盖写 qfq，复用现有源兜底 / qfq 全量管线（`HistoryBackfillService` + `MarketSyncHistoryFetcher`），代码边界可取消、失败隔离并 `redactErrorMessage`、可重试失败项、幂等，不自动运行计算，`needsRecalcCodes` 仅标当前追踪且有行情 / 复权变化者；`PortfolioRules.historyStart` 默认改为 `''`（自动），`PortfolioQueries.resolveHistoryStart()` 按与 `_history` 相同的 5% 缺失判据（`balance IS NULL && holding_qty>0` 占比 >5% 为坏日）取最后坏日之后最早 `mv>0` 日，无回补时示例仍解析为 `2022-01-04`，显式非空 `historyStart` 仍为硬下限；入口放数据管理页高级 / 维护区 `backfill-card`。
+  - B. 只补缺失日期：与完整前复权窗口不一致，除权日后价格可能错位。
+  - C. 回补完成自动全量重算：耗时数分钟且用户可能只是想先补数据，改为提示需重算代码、由用户手动触发。
+- 我的建议（默认执行）：A。
+- 当前决定：默认按建议执行（22 条验收标准 / 9 任务 / 3 Wave，任务 0/9，未改代码）。
+- 状态：默认采用（待评估）
+- 影响范围与修改点：未来实施落点为 `packages/data/lib/src/market/history_backfill.dart`（`HistoryBackfillService`）、`MarketSyncService.syncBackfillFull`、`PortfolioQueries.resolveHistoryStart()` 与 `PortfolioRules.historyStart` 默认值、数据管理页 `backfill-card`。要撤销时删除 `.kiro/specs/v0.10-history-backfill/` 并回退台账行。
+
+## DEC-035 路线图剩余 spec：拆 `v0.10` 为四个独立 spec，连同既有 v1.1 与 v0.9.2 分批写三件套并提交
+
+- 日期：2027-01-02
+- 阶段：规划
+- 来源：用户「请你撰写剩余所有的spec三件套，每完成一批三件套做一次提交」；`docs/12` 第 4.2 / 7 / 8 节；`.kiro/specs/`
+- 需要决定什么：「剩余所有」覆盖哪些范围；v0.10 是一个大 spec 还是拆成多个；已存在但未跟踪的 `v1.1-valuation-autolink` 是否纳入；`docs/11` 里被标 Defer / Kill / Validate first 的畅想项是否补写；批次怎么提交。
+- 为什么需要拍板：v0.10 含现金、归因、月报、决策执行、历史回补五个互不依赖的能力，塞进一个 spec 任务数与耦合面都过大；docs/11 的畅想项不在 docs/12 当前路线内，补写会越出「剩余路线」范围。
+- 备选方案：
+  - A（采用）：范围为 `docs/12` 路线图剩余项 —— 既有 `v1.1-valuation-autolink`（修格式后校验）、`v0.9.2-classification-targets`、`v0.10` 拆为 `v0.10-cash-position` / `v0.10-return-attribution` / `v0.10-decision-discipline` / `v0.10-history-backfill`，共 6 个 spec 三件套；每完成一个 spec 用 `check-spec.ps1` 校验 0 错误 0 警告 + 脱敏扫描后单独 git commit；最后同步决策记录、docs/12、README、CHANGELOG、docs/README、AGENTS。docs/11 的 Defer / Kill / Validate 类畅想不写三件套。
+  - B. v0.10 只写一个大 spec：任务 50+、横跨数据层与四个新页，自动开发任务难以按整组交付。
+  - C. 把 docs/11 全部畅想也写成 spec：篇幅大且其中多项已明确 Defer/Kill，会制造一批永远不会排期的文档负担。
+- 我的建议（默认执行）：A。
+- 当前决定：默认按建议执行（6 个 spec 三件套已全部写入并逐批提交；本轮只写文档与同步台账，未改业务代码）。
+- 状态：默认采用（待评估）
+- 影响范围与修改点：`.kiro/specs/v1.1-valuation-autolink/`（格式修复）、`.kiro/specs/v0.9.2-classification-targets/`、`.kiro/specs/v0.10-{cash-position,return-attribution,decision-discipline,history-backfill}/`；台账 `docs/decision-log.md`、`docs/12`、`README.md`、`CHANGELOG.md`、`docs/README.md`、`AGENTS.md`。要撤销某 spec 时删除对应目录并回退台账行。
