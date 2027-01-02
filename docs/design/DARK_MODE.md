@@ -1,7 +1,7 @@
 # 暗色主题（v1.3 dark-and-polish）
 
 - 日期：2027-01-02
-- 状态：**已实现**（`v1.3-dark-and-polish` Wave 1–3，任务 1.1–3.3；Wave 4 文档进行中）
+- 状态：**已实现**（`v1.3-dark-and-polish` 12/12 全部完成，2027-01-02；交接见 `docs/handoff/2027-01-02-v1.3-dark.md`）
 - 对应：`.kiro/specs/v1.3-dark-and-polish/requirements.md` 需求 1–6、`design.md` §2–§6
 - 脱敏：本文所有色值、金额均为合成示例或 token 常量，不含真实账户 / 持仓 / 本机路径
 
