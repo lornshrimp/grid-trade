@@ -36,6 +36,8 @@ export 'src/market/market_models.dart';
 export 'src/market/market_sync.dart';
 export 'src/market/tencent_provider.dart';
 export 'src/migration_service.dart';
+export 'src/portfolio/cash.dart'
+    show CashKind, CashItem, CashSettings, makeCashId, kCashMaxItems, kCashLabelMaxLength, kCashNoteMaxLength, kCashAmountMax;
 export 'src/portfolio/freshness.dart';
 export 'src/portfolio/pnl_audit.dart';
 export 'src/portfolio/portfolio_queries.dart';

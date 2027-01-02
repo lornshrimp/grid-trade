@@ -1,13 +1,13 @@
 # v0.10 现金与仓位比例（cash-position）— 任务（tasks）
 
-> 状态：**待实施（0/9）**，2027-01-02。
+> 状态：**进行中（1/9，Wave 1 任务 1.1 已完成）**，2027-01-02。
 > 前置：`v0.9-portfolio-cockpit` / `v1.0-ux-craft` 已交付；不依赖 `v1.1-valuation-autolink` 实施顺序（本 spec 不改表结构）。
 > 执行约定：中文路径 Flutter 命令按 `.kiro/steering/tech.md` 走 `subst X:` 或 `tools/build_windows.ps1`；`app/lib` 用 `package:material_ui/material_ui.dart`，禁止 `SnackBar(`（统一 `showTopToast`）；`Wrap` 内输入框/下拉必须有界宽；不新增依赖、不改计算口径与 Drift schema。
 > 进度核对：`pwsh -NoProfile -File <kiro-project-manager>/scripts/check-spec.ps1 -SpecDir .kiro/specs/v0.10-cash-position`
 
 ## Wave 1：现金快照模型、服务与组合查询口径
 
-- [ ] 1.1 新增 `packages/data/lib/src/portfolio/cash.dart`：`CashKind` / `CashItem` / `CashSettings` 模型与 JSON 编解码、`normalized()`、`validate({required String today})`、`totalAmount`、`isStale(latestPositionDate)`、`tryDecode`
+- [x] 1.1 新增 `packages/data/lib/src/portfolio/cash.dart`：`CashKind` / `CashItem` / `CashSettings` 模型与 JSON 编解码、`normalized()`、`validate({required String today})`、`totalAmount`、`isStale(latestPositionDate)`、`tryDecode`
   _Requirements: 1.1, 1.2, 1.3_
   - 存 `app_meta['portfolio.cash']` 版本 1；坏 JSON / 缺省 / 未知 kind 回退安全；单测 `packages/data/test/cash_test.dart` 覆盖往返、全部校验错误与边界（今天/未来、0 金额、50/51 条、重名不区分大小写、非法日历日、非有限/负数/超上限）。
 
